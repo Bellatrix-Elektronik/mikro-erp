@@ -6,8 +6,10 @@ import { approveMember } from "@/app/actions/memberActions";
 import { formatDate } from "@/lib/money";
 import { ROLE_LABELS, TEAM_LABELS } from "@/lib/roles";
 import type { TeamType, UserProfile, UserRole } from "@/lib/supabase/database.types";
-
-const selectClass = "rounded-md border border-zinc-300 bg-white px-2 py-1 text-sm focus:border-zinc-500 focus:outline-none";
+import { Button } from "@/components/ui/button";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { FormError } from "@/components/ui/form-field";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
 function appliedFor(u: UserProfile): string {
   if (u.requested_role === "engineer") {
@@ -45,29 +47,29 @@ export function MembersBoard({ pending, approved }: { pending: UserProfile[]; ap
         <h2 className="text-sm font-semibold">
           Onaylı Üyeler <span className="font-normal text-zinc-400">{approved.length}</span>
         </h2>
-        <div className="overflow-x-auto rounded-lg border border-zinc-200 bg-white">
-          <table className="w-full text-sm">
-            <thead className="border-b border-zinc-200 bg-zinc-50 text-left text-xs font-medium text-zinc-500">
-              <tr>
-                <th className="px-3 py-2">Ad Soyad</th>
-                <th className="px-3 py-2">E-posta</th>
-                <th className="px-3 py-2">Rol</th>
-                <th className="px-3 py-2">Departman</th>
-                <th className="px-3 py-2">Onay Tarihi</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-zinc-100">
+        <div className="rounded-lg border bg-white">
+          <Table>
+            <TableHeader className="bg-muted/50">
+              <TableRow className="hover:bg-transparent">
+                <TableHead className="h-9 px-3 text-xs text-muted-foreground">Ad Soyad</TableHead>
+                <TableHead className="h-9 px-3 text-xs text-muted-foreground">E-posta</TableHead>
+                <TableHead className="h-9 px-3 text-xs text-muted-foreground">Rol</TableHead>
+                <TableHead className="h-9 px-3 text-xs text-muted-foreground">Departman</TableHead>
+                <TableHead className="h-9 px-3 text-xs text-muted-foreground">Onay Tarihi</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
               {approved.map((u) => (
-                <tr key={u.id}>
-                  <td className="px-3 py-2 font-medium">{u.full_name || "—"}</td>
-                  <td className="px-3 py-2 text-zinc-600">{u.email}</td>
-                  <td className="px-3 py-2 text-zinc-600">{ROLE_LABELS[u.role]}</td>
-                  <td className="px-3 py-2 text-zinc-600">{u.team ? TEAM_LABELS[u.team] : "—"}</td>
-                  <td className="px-3 py-2 text-zinc-600">{formatDate(u.approved_at)}</td>
-                </tr>
+                <TableRow key={u.id}>
+                  <TableCell className="px-3 py-2 font-medium">{u.full_name || "—"}</TableCell>
+                  <TableCell className="px-3 py-2 text-muted-foreground">{u.email}</TableCell>
+                  <TableCell className="px-3 py-2 text-muted-foreground">{ROLE_LABELS[u.role]}</TableCell>
+                  <TableCell className="px-3 py-2 text-muted-foreground">{u.team ? TEAM_LABELS[u.team] : "—"}</TableCell>
+                  <TableCell className="px-3 py-2 text-muted-foreground">{formatDate(u.approved_at)}</TableCell>
+                </TableRow>
               ))}
-            </tbody>
-          </table>
+            </TableBody>
+          </Table>
         </div>
       </div>
     </section>
@@ -107,41 +109,32 @@ function PendingRow({ user }: { user: UserProfile }) {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <select aria-label="Atanacak rol" value={role} onChange={(e) => setRole(e.target.value as UserRole)} className={selectClass}>
+          <NativeSelect aria-label="Atanacak rol" value={role} onChange={(e) => setRole(e.target.value as UserRole)}>
             {(Object.keys(ROLE_LABELS) as UserRole[]).map((r) => (
-              <option key={r} value={r}>
+              <NativeSelectOption key={r} value={r}>
                 {ROLE_LABELS[r]}
-              </option>
+              </NativeSelectOption>
             ))}
-          </select>
+          </NativeSelect>
           {needsTeam && (
-            <select aria-label="Departman" value={team} onChange={(e) => setTeam(e.target.value as TeamType)} className={selectClass}>
-              <option value="" disabled>
+            <NativeSelect aria-label="Departman" value={team} onChange={(e) => setTeam(e.target.value as TeamType)}>
+              <NativeSelectOption value="" disabled>
                 Departman seçin
-              </option>
+              </NativeSelectOption>
               {(Object.keys(TEAM_LABELS) as TeamType[]).map((t) => (
-                <option key={t} value={t}>
+                <NativeSelectOption key={t} value={t}>
                   {TEAM_LABELS[t]}
-                </option>
+                </NativeSelectOption>
               ))}
-            </select>
+            </NativeSelect>
           )}
-          <button
-            type="button"
-            onClick={approve}
-            disabled={busy || (needsTeam && !team)}
-            className="inline-flex items-center gap-1.5 rounded-md bg-zinc-900 px-3 py-1.5 text-sm font-medium text-white hover:bg-zinc-800 disabled:opacity-50"
-          >
-            <Check className="h-4 w-4" strokeWidth={1.75} />
+          <Button type="button" onClick={approve} disabled={busy || (needsTeam && !team)}>
+            <Check strokeWidth={1.75} />
             {busy ? "Onaylanıyor…" : "Onayla"}
-          </button>
+          </Button>
         </div>
       </div>
-      {error && (
-        <p role="alert" className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
-          {error}
-        </p>
-      )}
+      <FormError message={error ?? undefined} />
     </li>
   );
 }
