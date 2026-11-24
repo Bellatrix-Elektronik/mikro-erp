@@ -12,7 +12,7 @@ interface OrderFormProps {
   /** Kaptan / Koordinatör sipariş açarken departman seçer (İş Kuralı 1). */
   chooseTeam: boolean;
   /** Yeni talepte forma önceden doldurulacak değerler (örn. metinden çıkarılan taslak). */
-  initial?: { item_name: string; item_url: string | null; quantity: number; unit_price_cents: number | null };
+  initial?: { item_name: string; item_url: string | null; quantity: number; unit_price_cents: number | null; team?: TeamType | null };
   onDone: () => void;
 }
 
@@ -42,7 +42,7 @@ export function OrderForm({ order, chooseTeam, initial, onDone }: OrderFormProps
       {chooseTeam && !order && (
         <label className="block space-y-1">
           <span className="text-xs font-medium text-zinc-700">Departman</span>
-          <select name="team" required defaultValue="" className={inputClass}>
+          <select name="team" required defaultValue={initial?.team ?? ""} className={inputClass}>
             <option value="" disabled>
               Seçiniz
             </option>

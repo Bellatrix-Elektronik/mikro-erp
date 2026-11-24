@@ -23,7 +23,7 @@ export function AiOrderDialog({ chooseTeam, onClose }: { chooseTeam: boolean; on
     return (
       <Modal title="Talebi Kontrol Et" onClose={onClose}>
         <p className="mb-3 rounded-md border border-zinc-200 bg-zinc-50 px-3 py-2 text-xs text-zinc-600">
-          Bilgiler yazdığınız metinden çıkarıldı. Kaydetmeden önce ürün adını, adedi ve fiyatı kontrol edin.
+          Bilgiler yazdığınız metinden çıkarıldı. Kaydetmeden önce {chooseTeam ? "departmanı, " : ""}ürün adını, adedi ve fiyatı kontrol edin.
           {draft.unit_price_cents === null && " Metinde fiyat bulunamadı; birim fiyatı girmeniz gerekiyor."}
         </p>
         <OrderForm chooseTeam={chooseTeam} initial={draft} onDone={onClose} />

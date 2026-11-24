@@ -1,6 +1,7 @@
 import "server-only";
 
 import { GoogleGenAI, Type, type Schema } from "@google/genai";
+import type { TeamType } from "@/lib/supabase/database.types";
 
 /**
  * Serbest metinden çıkarılan, kullanıcının önizlemede düzenleyeceği sipariş taslağı.
@@ -12,7 +13,11 @@ export interface OrderDraft {
   quantity: number;
   /** Metinde fiyat yoksa null; kullanıcı önizlemede girer. */
   unit_price_cents: number | null;
+  /** Metinde departman açıkça geçiyorsa; yalnızca Kaptanın departman seçimini önceden doldurur. */
+  team: TeamType | null;
 }
+
+const TEAMS: readonly TeamType[] = ["electronics", "mechanics"];
 
 export const MAX_PROMPT_LENGTH = 1000;
 
@@ -42,6 +47,13 @@ const draftSchema: Schema = {
     total_price_tl: {
       type: Type.NUMBER,
       description: "Metinde yalnızca toplam fiyat verildiyse toplam TL tutarı; aksi halde null.",
+      nullable: true,
+    },
+    team: {
+      type: Type.STRING,
+      enum: ["electronics", "mechanics"],
+      description:
+        "Talebin departmanı yalnızca metinde açıkça belirtildiyse: elektronik takımı için 'electronics', mekanik takımı için 'mechanics'. Ürün türünden tahmin etme; belirtilmemişse null.",
       nullable: true,
     },
   },
@@ -129,5 +141,7 @@ export async function parseOrderDraft(text: string): Promise<OrderDraft> {
   // Bağlantı yalnızca kullanıcının metninde gerçekten geçiyorsa kabul edilir (uydurma bağlantıya karşı).
   const itemUrl = url && URL_RE.test(url) && text.includes(url) ? url : null;
 
-  return { item_name: itemName, item_url: itemUrl, quantity, unit_price_cents: unitCents };
+  const team = TEAMS.find((t) => t === raw.team) ?? null;
+
+  return { item_name: itemName, item_url: itemUrl, quantity, unit_price_cents: unitCents, team };
 }
