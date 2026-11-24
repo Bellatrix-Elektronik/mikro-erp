@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { AlertTriangle } from "lucide-react";
 import { requireApprovedProfile } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
+import { loadRequesterNames } from "@/lib/requesterNames";
 import { BudgetToolbar } from "@/components/budget/BudgetToolbar";
 import { percent, summarizeBudget } from "@/lib/budget";
 import { formatDate, formatTRY } from "@/lib/money";
@@ -19,10 +20,10 @@ export default async function BudgetPage() {
   const supabase = await createClient();
 
   // RLS: Kaptan / Finans tüm siparişleri görür; mühendis yalnızca kendi takımını (salt okunur takım özeti).
-  const [settingsRes, ordersRes, usersRes] = await Promise.all([
+  const [settingsRes, ordersRes, names] = await Promise.all([
     supabase.from("budget_settings").select("*").eq("id", 1).maybeSingle(),
     supabase.from("orders").select("*"),
-    supabase.from("users").select("id, full_name, email"),
+    loadRequesterNames(supabase),
   ]);
 
   const loadError = settingsRes.error ?? ordersRes.error;
@@ -41,9 +42,6 @@ export default async function BudgetPage() {
   const teamScoped = profile.role === "engineer";
   const canEdit = profile.role === "finance" || profile.role === "executive";
   const teams = teamScoped && profile.team ? [profile.team] : TEAMS;
-
-  const names: Record<string, string> = {};
-  for (const u of usersRes.data ?? []) names[u.id] = u.full_name || u.email;
 
   const remaining = limit - s.committed;
   const usedPct = percent(s.committed, limit);

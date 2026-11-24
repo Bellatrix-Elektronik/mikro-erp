@@ -1,5 +1,6 @@
 import { requireApprovedProfile } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
+import { loadRequesterNames } from "@/lib/requesterNames";
 import { OrdersTable } from "@/components/orders/OrdersTable";
 
 export default async function OrdersPage() {
@@ -7,9 +8,9 @@ export default async function OrdersPage() {
   const supabase = await createClient();
 
   // RLS: Kaptan / Finans tüm siparişleri, mühendis yalnızca kendi departmanını görür.
-  const [ordersRes, usersRes] = await Promise.all([
+  const [ordersRes, names] = await Promise.all([
     supabase.from("orders").select("*").order("created_at", { ascending: false }),
-    supabase.from("users").select("id, full_name, email"),
+    loadRequesterNames(supabase),
   ]);
 
   if (ordersRes.error) {
@@ -19,9 +20,6 @@ export default async function OrdersPage() {
       </p>
     );
   }
-
-  const names: Record<string, string> = {};
-  for (const u of usersRes.data ?? []) names[u.id] = u.full_name || u.email;
 
   return <OrdersTable orders={ordersRes.data} names={names} currentUserId={profile.id} role={profile.role} />;
 }

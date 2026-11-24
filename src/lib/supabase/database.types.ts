@@ -135,6 +135,8 @@ export type Database = {
         Args: { p_user_id: string; p_role?: UserRole | null; p_team?: TeamType | null };
         Returns: undefined;
       };
+      // Çağıranın görebildiği siparişlerin talep edenlerinin yalnızca ad soyadı.
+      order_requester_names: { Args: Record<string, never>; Returns: { id: string; full_name: string }[] };
     };
     Enums: {
       user_role: UserRole;

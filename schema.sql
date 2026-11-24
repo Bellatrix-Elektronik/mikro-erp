@@ -653,6 +653,27 @@ CREATE TRIGGER trg_budget_settings_guard
   BEFORE UPDATE ON public.budget_settings
   FOR EACH ROW EXECUTE FUNCTION public.trg_budget_settings_guard();
 
+-- 7.6. Sipariş Talep Edenlerinin Görünen Adları
+-- Mühendis, kendi departmanı adına Kaptanın açtığı siparişi görür ama users RLS'i gereği Kaptanın
+-- satırını okuyamaz. Bu fonksiyon yalnızca çağıranın orders_select_policy ile zaten görebildiği
+-- siparişlerin talep edenlerinin ad soyadını döndürür; e-posta, rol veya onay bilgisi sızdırmaz.
+CREATE OR REPLACE FUNCTION public.order_requester_names()
+RETURNS TABLE (id UUID, full_name TEXT)
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+  SELECT DISTINCT u.id, u.full_name
+  FROM public.orders o
+  JOIN public.users u ON u.id = o.requested_by
+  WHERE public.is_finance()
+     OR (public.my_team() IS NOT NULL AND o.team = public.my_team());
+$$;
+
+REVOKE ALL ON FUNCTION public.order_requester_names() FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.order_requester_names() TO authenticated, service_role;
+
 -- ============================================================================
 -- 8. ROW LEVEL SECURITY (RLS) POLİTİKALARI VE FORCE RLS
 -- ============================================================================
