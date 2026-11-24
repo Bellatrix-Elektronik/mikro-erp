@@ -1,106 +1,51 @@
 "use server";
 
-import { parseOrderWithGemini, type OrderCreateDto } from "@/lib/geminiOrderParser";
+// Doğal dil sipariş ayrıştırma (CLAUDE.md §4.4: önce önizleme, sonra kayıt).
+// Bu action veritabanına yazmaz; yalnızca düzenlenebilir bir taslak döner. Kullanıcı önizlemeyi
+// onayladığında kayıt standart createOrder akışıyla (RLS + trigger) yapılır.
 
-export interface AiOrderActionResult {
-  success: boolean;
-  order_id?: string;
-  data?: OrderCreateDto;
+import { getCurrentProfile } from "@/lib/auth";
+import { canCreateOrder } from "@/lib/roles";
+import { MAX_PROMPT_LENGTH, geminiErrorKind, parseOrderDraft, type OrderDraft } from "@/lib/geminiOrderParser";
+
+export interface ParseOrderResult {
+  ok: boolean;
+  draft?: OrderDraft;
   error?: string;
 }
 
-export async function createOrderFromNaturalLanguage(
-  prompt: string,
-  accessToken: string
-): Promise<AiOrderActionResult> {
+export async function parseOrderText(text: string): Promise<ParseOrderResult> {
+  // Oturum @supabase/ssr çerezlerinden okunur; yetkisiz kullanıcılar model çağrısına ulaşamaz.
+  const profile = await getCurrentProfile();
+  if (!profile) return { ok: false, error: "Oturumunuz sona ermiş. Lütfen yeniden giriş yapın." };
+  if (!profile.is_approved || !canCreateOrder(profile.role)) {
+    return { ok: false, error: "Sipariş talebi oluşturma yetkiniz yok." };
+  }
+
+  const trimmed = typeof text === "string" ? text.trim() : "";
+  if (trimmed.length < 3) {
+    return { ok: false, error: "Talep etmek istediğiniz ürünü, adedi ve varsa fiyatı yazın." };
+  }
+  if (trimmed.length > MAX_PROMPT_LENGTH) {
+    return { ok: false, error: `Metin en fazla ${MAX_PROMPT_LENGTH} karakter olabilir.` };
+  }
+
   try {
-    if (!accessToken || typeof accessToken !== "string" || !accessToken.trim()) {
-      return {
-        success: false,
-        error: "Oturum doğrulaması başarısız: Lütfen giriş yapınız.",
-      };
+    return { ok: true, draft: await parseOrderDraft(trimmed) };
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "";
+    if (message.includes("GEMINI_API_KEY")) {
+      return { ok: false, error: "Metinden talep özelliği sunucuda yapılandırılmamış." };
     }
-
-    if (!prompt || typeof prompt !== "string" || !prompt.trim()) {
-      return {
-        success: false,
-        error: "Lütfen sipariş etmek istediğiniz malzemeyi, adedi ve fiyatı belirten bir metin yazınız.",
-      };
+    console.error("parseOrderText:", err);
+    switch (geminiErrorKind(err)) {
+      case "rate_limited":
+        return { ok: false, error: "Kısa sürede çok fazla istek gönderildi. Bir dakika sonra tekrar deneyin veya formu elle doldurun." };
+      case "overloaded":
+        return { ok: false, error: "Ayrıştırma servisi şu anda yoğun. Biraz sonra tekrar deneyin veya formu elle doldurun." };
+      case "model_unavailable":
+        return { ok: false, error: "Yapılandırılan model kullanılamıyor (GEMINI_MODEL ayarını kontrol edin)." };
     }
-
-    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-    const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-
-    if (!supabaseUrl || !supabaseAnonKey) {
-      return {
-        success: false,
-        error: "Supabase bağlantı değişkenleri (NEXT_PUBLIC_SUPABASE_URL / ANON_KEY) tanımlanmamış.",
-      };
-    }
-
-    // 1. Gemini AI (gemini-2.5-flash) ile serbest metni şematik DTO formatına ayrıştır
-    const orderDto = await parseOrderWithGemini(prompt);
-
-    // 2. Oluşan DTO'yu doğrudan Supabase REST API'ye kullanıcının kendi JWT'si ile gönder
-    // (PostgreSQL RLS 'orders_insert_policy' ve 'trg_orders_sanitize_insert' otomatik devreye girer)
-    const response = await fetch(`${supabaseUrl}/rest/v1/orders?select=id`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        apikey: supabaseAnonKey,
-        Authorization: `Bearer ${accessToken.trim()}`,
-        Prefer: "return=representation",
-      },
-      body: JSON.stringify(orderDto),
-      cache: "no-store",
-    });
-
-    const responseData = await response.json().catch(() => null);
-
-    if (!response.ok) {
-      const pgError = responseData?.message || responseData?.details || responseData?.error;
-
-      if (response.status === 401) {
-        return {
-          success: false,
-          error: "Yetkilendirme hatası: Oturum süreniz dolmuş veya token geçersiz.",
-        };
-      }
-
-      if (response.status === 403 || responseData?.code === "42501") {
-        return {
-          success: false,
-          error:
-            "Yetki kısıtı (RLS): Finans rolü veya henüz Kaptan / Koordinatör onayı almamış üyeler sipariş oluşturamaz.",
-        };
-      }
-
-      return {
-        success: false,
-        error: `Veritabanı Hatası: ${pgError || "Sipariş kaydedilemedi."}`,
-      };
-    }
-
-    const createdRow = Array.isArray(responseData) ? responseData[0] : responseData;
-
-    return {
-      success: true,
-      order_id: createdRow?.id,
-      data: orderDto,
-    };
-  } catch (err: unknown) {
-    const errorMessage = err instanceof Error ? err.message : "Beklenmeyen bir hata oluştu.";
-
-    if (errorMessage.includes("GEMINI_API_KEY")) {
-      return {
-        success: false,
-        error: "Sistem Yapılandırma Hatası: Sunucuda GEMINI_API_KEY tanımlanmamış.",
-      };
-    }
-
-    return {
-      success: false,
-      error: errorMessage,
-    };
+    return { ok: false, error: "Metin ayrıştırılamadı. Tekrar deneyin veya formu elle doldurun." };
   }
 }

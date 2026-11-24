@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useMemo, useState, useTransition } from "react";
-import { Check, ExternalLink, PackageCheck, Pencil, Plus, ShoppingCart, Trash2, X } from "lucide-react";
+import { Check, ExternalLink, FileText, PackageCheck, Pencil, Plus, ShoppingCart, Trash2, X } from "lucide-react";
 import {
   approveOrder,
   cancelOrder,
@@ -12,6 +12,7 @@ import {
 } from "@/app/actions/orderActions";
 import { Modal } from "@/components/ui/Modal";
 import { OrderForm } from "@/components/orders/OrderForm";
+import { AiOrderDialog } from "@/components/orders/AiOrderDialog";
 import { formatDate, formatTRY } from "@/lib/money";
 import { ORDER_STATUS_LABELS, TEAM_LABELS, canApproveOrders, canCreateOrder } from "@/lib/roles";
 import type { Order, OrderStatus, UserRole } from "@/lib/supabase/database.types";
@@ -27,6 +28,7 @@ interface OrdersTableProps {
 type Filter = "all" | OrderStatus;
 type Dialog =
   | { kind: "create" }
+  | { kind: "ai" }
   | { kind: "edit"; order: Order }
   | { kind: "approve"; order: Order }
   | { kind: "ordered"; order: Order }
@@ -90,14 +92,24 @@ export function OrdersTable({ orders, names, currentUserId, role }: OrdersTableP
           <p className="text-sm text-zinc-500">{orders.length} kayıt</p>
         </div>
         {isCreator && (
-          <button
-            type="button"
-            onClick={() => open({ kind: "create" })}
-            className="inline-flex items-center gap-1.5 rounded-md bg-zinc-900 px-3 py-1.5 text-sm font-medium text-white hover:bg-zinc-800"
-          >
-            <Plus className="h-4 w-4" strokeWidth={1.75} />
-            Yeni Talep
-          </button>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={() => open({ kind: "ai" })}
+              className="inline-flex items-center gap-1.5 rounded-md border border-zinc-300 bg-white px-3 py-1.5 text-sm text-zinc-700 hover:bg-zinc-50"
+            >
+              <FileText className="h-4 w-4" strokeWidth={1.75} />
+              Metinden Talep
+            </button>
+            <button
+              type="button"
+              onClick={() => open({ kind: "create" })}
+              className="inline-flex items-center gap-1.5 rounded-md bg-zinc-900 px-3 py-1.5 text-sm font-medium text-white hover:bg-zinc-800"
+            >
+              <Plus className="h-4 w-4" strokeWidth={1.75} />
+              Yeni Talep
+            </button>
+          </div>
         )}
       </div>
 
@@ -227,6 +239,8 @@ export function OrdersTable({ orders, names, currentUserId, role }: OrdersTableP
           <OrderForm chooseTeam={role === "executive"} onDone={close} />
         </Modal>
       )}
+
+      {dialog?.kind === "ai" && <AiOrderDialog chooseTeam={role === "executive"} onClose={close} />}
 
       {dialog?.kind === "edit" && (
         <Modal title="Talebi Düzenle" onClose={close}>

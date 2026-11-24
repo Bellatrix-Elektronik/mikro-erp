@@ -11,20 +11,23 @@ interface OrderFormProps {
   order?: Order;
   /** Kaptan / Koordinatör sipariş açarken departman seçer (İş Kuralı 1). */
   chooseTeam: boolean;
+  /** Yeni talepte forma önceden doldurulacak değerler (örn. metinden çıkarılan taslak). */
+  initial?: { item_name: string; item_url: string | null; quantity: number; unit_price_cents: number | null };
   onDone: () => void;
 }
 
 const inputClass =
   "w-full rounded-md border border-zinc-300 bg-white px-3 py-1.5 text-sm focus:border-zinc-500 focus:outline-none";
 
-export function OrderForm({ order, chooseTeam, onDone }: OrderFormProps) {
+export function OrderForm({ order, chooseTeam, initial, onDone }: OrderFormProps) {
   const action = order ? updatePendingOrder.bind(null, order.id) : createOrder;
   const [state, formAction, pending] = useActionState<OrderFormState, FormData>(action, {});
 
-  const [quantity, setQuantity] = useState(order ? String(order.quantity) : "1");
-  const [unitPrice, setUnitPrice] = useState(
-    order ? centsToInput(Math.round(order.total_price_cents / order.quantity)) : ""
-  );
+  const [quantity, setQuantity] = useState(String(order?.quantity ?? initial?.quantity ?? 1));
+  const [unitPrice, setUnitPrice] = useState(() => {
+    if (order) return centsToInput(Math.round(order.total_price_cents / order.quantity));
+    return initial?.unit_price_cents ? centsToInput(initial.unit_price_cents) : "";
+  });
 
   useEffect(() => {
     if (state.ok) onDone();
@@ -54,7 +57,7 @@ export function OrderForm({ order, chooseTeam, onDone }: OrderFormProps) {
 
       <label className="block space-y-1">
         <span className="text-xs font-medium text-zinc-700">Ürün adı</span>
-        <input name="item_name" required minLength={2} maxLength={255} defaultValue={order?.item_name} className={inputClass} />
+        <input name="item_name" required minLength={2} maxLength={255} defaultValue={order?.item_name ?? initial?.item_name} className={inputClass} />
       </label>
 
       <label className="block space-y-1">
@@ -63,7 +66,7 @@ export function OrderForm({ order, chooseTeam, onDone }: OrderFormProps) {
           name="item_url"
           type="url"
           placeholder="https://"
-          defaultValue={order?.item_url ?? ""}
+          defaultValue={order?.item_url ?? initial?.item_url ?? ""}
           className={inputClass}
         />
       </label>
