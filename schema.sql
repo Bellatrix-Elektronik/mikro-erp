@@ -1,6 +1,6 @@
 -- ============================================================================
 -- MIKRO-ERP POSTGRESQL & SUPABASE PRODUCTION ŞEMASI
--- Sürüm: 3.1.0 (Kilitli bütçe tavanı, 4-Göz tutar koruması, requested_role/requested_team, Supabase-güvenli auth shim)
+-- Sürüm: 3.2.0 (Kilitli bütçe tavanı, Kaptan kendi siparişini onaylayabilir, requested_role/requested_team, Supabase-güvenli auth shim)
 -- ============================================================================
 
 CREATE EXTENSION IF NOT EXISTS "pgcrypto";
@@ -467,7 +467,7 @@ $$;
 
 REVOKE ALL ON FUNCTION public.assert_budget_available(UUID, BIGINT) FROM PUBLIC, anon, authenticated;
 
--- 7.4. BEFORE UPDATE Trigger: Durum Makinesi, 4-Göz İlkesi, 1M TL Bütçe Tavanı ve Fatura Fiyat Esnekliği
+-- 7.4. BEFORE UPDATE Trigger: Durum Makinesi, 1M TL Bütçe Tavanı ve Fatura Fiyat Esnekliği
 CREATE OR REPLACE FUNCTION public.trg_orders_state_machine()
 RETURNS TRIGGER
 LANGUAGE plpgsql
@@ -478,7 +478,6 @@ DECLARE
   v_is_finance BOOLEAN;
   v_current_user_id UUID;
   v_is_service_role BOOLEAN;
-  v_is_owner BOOLEAN;
 BEGIN
   v_current_user_id := (SELECT auth.uid());
   v_is_finance := public.is_finance();
@@ -487,8 +486,6 @@ BEGIN
     (nullif(current_setting('request.jwt.claims', true), '')::jsonb ->> 'role') = 'service_role',
     false
   );
-  v_is_owner := (OLD.requested_by = v_current_user_id);
-
   NEW.updated_at := now();
 
   -- İstemcinin doğrudan manipülasyonunu engellemek için id, departman, oluşturulma tarihi ve zaman damgalarını koru
@@ -520,11 +517,6 @@ BEGIN
       END IF;
 
       IF OLD.total_price_cents IS DISTINCT FROM NEW.total_price_cents THEN
-        -- 4-Göz: siparişi açan kişi onaydan sonra kendi siparişinin tutarını değiştiremez.
-        IF v_is_owner AND NOT v_is_service_role THEN
-          RAISE EXCEPTION 'Görevler ayrılığı (4-Göz) ilkesi gereği kendi açtığınız siparişin fatura tutarını revize edemezsiniz.'
-            USING ERRCODE = 'insufficient_privilege';
-        END IF;
         -- Onaylı sipariş harcamaya dahildir; artırılan tutar tavanı aşmamalıdır.
         PERFORM public.assert_budget_available(OLD.id, NEW.total_price_cents);
       END IF;
@@ -557,11 +549,6 @@ BEGIN
       RAISE EXCEPTION 'Sipariş tutarı (total_price_cents) yalnızca onay veya satın alma aşamasında Finans/Kaptan tarafından güncellenebilir; satın alındıktan sonra kilitlenir.'
         USING ERRCODE = 'integrity_constraint_violation';
     END IF;
-    -- 4-Göz: siparişi açan kişi (Kaptan dahil) kendi siparişinin tutarını onay/satın alma sırasında değiştiremez.
-    IF v_is_owner AND NOT v_is_service_role THEN
-      RAISE EXCEPTION 'Görevler ayrılığı (4-Göz) ilkesi gereği kendi açtığınız siparişin fatura tutarını revize edemezsiniz.'
-        USING ERRCODE = 'insufficient_privilege';
-    END IF;
   END IF;
 
   -- 3. GEÇERLİ DURUM GEÇİŞLERİ, 4-GÖZ İLKESİ VE BÜTÇE TAVANI KONTROLLERİ
@@ -573,12 +560,7 @@ BEGIN
         USING ERRCODE = 'insufficient_privilege';
     END IF;
 
-    -- İŞ MANTIĞI KURALI (4-Göz İlkesi / Görevler Ayrılığı):
-    -- Kaptan / Koordinatör dahil hiç kimse kendi açtığı siparişi bizzat onaylayamaz!
-    IF v_is_owner AND NOT v_is_service_role THEN
-      RAISE EXCEPTION 'Görevler ayrılığı (4-Göz) ilkesi gereği kendi oluşturduğunuz siparişi bizzat onaylayamazsınız. Onay işlemi Finans veya diğer koordinatör tarafından yapılmalıdır.'
-        USING ERRCODE = 'insufficient_privilege';
-    END IF;
+    -- Kaptan / Koordinatör kendi açtığı siparişi de onaylayabilir (4-Göz kuralı kaldırıldı).
 
     -- İŞ MANTIĞI KURALI (Sert Sezonluk Bütçe Tavanı, kilitli kontrol):
     PERFORM public.assert_budget_available(OLD.id, NEW.total_price_cents);

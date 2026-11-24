@@ -200,7 +200,7 @@ export function OrdersTable({ orders, names, currentUserId, role }: OrdersTableP
                           </button>
                         </>
                       )}
-                      {o.status === "pending" && isApprover && !isOwner && (
+                      {o.status === "pending" && isApprover && (
                         <button type="button" className={iconBtn} onClick={() => open({ kind: "approve", order: o })}>
                           <Check className="h-3.5 w-3.5" strokeWidth={1.75} /> Onayla
                         </button>
@@ -210,7 +210,8 @@ export function OrdersTable({ orders, names, currentUserId, role }: OrdersTableP
                           <ShoppingCart className="h-3.5 w-3.5" strokeWidth={1.75} /> Satın Alındı
                         </button>
                       )}
-                      {(o.status === "pending" || o.status === "approved") && isApprover && (
+                      {/* Kendi talebini geri çekmek için "İptal" yeterli; kendi siparişinde Reddet gösterilmez. */}
+                      {(o.status === "pending" || o.status === "approved") && isApprover && !isOwner && (
                         <button type="button" className={iconBtn} onClick={() => open({ kind: "reject", order: o })}>
                           <X className="h-3.5 w-3.5" strokeWidth={1.75} /> Reddet
                         </button>
@@ -252,8 +253,6 @@ export function OrdersTable({ orders, names, currentUserId, role }: OrdersTableP
         <InvoiceDialog
           order={dialog.order}
           mode={dialog.kind}
-          // 4-Göz: siparişi açan kişi tutarı revize edemez (trigger da engeller).
-          canEditPrice={dialog.order.requested_by !== currentUserId}
           error={error}
           pending={pending}
           onClose={close}
@@ -301,7 +300,6 @@ export function OrdersTable({ orders, names, currentUserId, role }: OrdersTableP
 function InvoiceDialog({
   order,
   mode,
-  canEditPrice,
   error,
   pending,
   onClose,
@@ -309,7 +307,6 @@ function InvoiceDialog({
 }: {
   order: Order;
   mode: "approve" | "ordered";
-  canEditPrice: boolean;
   error: string | null;
   pending: boolean;
   onClose: () => void;
@@ -324,7 +321,7 @@ function InvoiceDialog({
         className="space-y-3"
         onSubmit={(e) => {
           e.preventDefault();
-          onSubmit(canEditPrice ? invoice : "");
+          onSubmit(invoice);
         }}
       >
         <dl className="grid grid-cols-2 gap-y-1 text-sm">
@@ -336,8 +333,7 @@ function InvoiceDialog({
           <dd className="tabular-nums">{formatTRY(order.total_price_cents)}</dd>
         </dl>
 
-        {canEditPrice ? (
-          <label className="block space-y-1">
+        <label className="block space-y-1">
             <span className="text-xs font-medium text-zinc-700">Gerçek fatura tutarı (opsiyonel, TL)</span>
             <input
               inputMode="decimal"
@@ -348,9 +344,6 @@ function InvoiceDialog({
             />
             <span className="block text-xs text-zinc-500">Kargo, KDV veya iskonto farkı varsa toplam tutarı yazın.</span>
           </label>
-        ) : (
-          <p className="text-xs text-zinc-500">Kendi açtığınız siparişin tutarını değiştiremezsiniz.</p>
-        )}
 
         {error && <p role="alert" className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
 

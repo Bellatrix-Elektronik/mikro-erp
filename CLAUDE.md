@@ -24,10 +24,10 @@ Bu belge, **Mikro-ERP** projesinin bağlayıcı ürün mantığını, rol sını
 | **Sipariş Görünürlüğü** | Tüm Takımlar | Tüm Takımlar | Sadece Kendi Takımı (`electronics` / `mechanics`) | **0 Satır (RLS Engeli)** |
 | **Yeni Sipariş Açma** | Evet *(Takım seçerek)* | **HAYIR (`can_create_order = false`)** | Evet *(Kendi takımına)* | **HAYIR** |
 | **Kendi `pending` Siparişini İptal/Düzenleme** | Evet | - | Evet *(Onaylanmadan önce)* | **HAYIR** |
-| **Sipariş Onaylama (`approved`)** | Evet *(Kendi açtığı hariç)* | Evet | **HAYIR** | **HAYIR** |
+| **Sipariş Onaylama (`approved`)** | Evet *(Kendi açtığı dahil)* | Evet | **HAYIR** | **HAYIR** |
 | **Satın Alma & Fatura Tutarı Güncelleme (`ordered`)** | Evet | Evet | **HAYIR** | **HAYIR** |
 | **Teslim Alma (`delivered`)** | Evet | Evet | Evet *(Sadece kendi açtığı sipariş)* | **HAYIR** |
-| **Sipariş Reddetme (`rejected`)** | Evet *(Min 5 krkt gerekçe)* | Evet *(Min 5 krkt gerekçe)* | **HAYIR** | **HAYIR** |
+| **Sipariş Reddetme (`rejected`)** | Evet *(Min 5 krkt gerekçe; kendi siparişi için arayüzde yalnızca İptal)* | Evet *(Min 5 krkt gerekçe)* | **HAYIR** | **HAYIR** |
 | **Parça Kataloğu Görünürlüğü** | Tüm Kütüphane | Tüm Kütüphane | Sadece Kendi Departmanı | **0 Satır (RLS Engeli)** |
 | **Kataloğa Standart Parça Ekleme/Güncelleme** | Evet | Evet *(Maliyet/Tedarikçi)* | **HAYIR (Sadece Katalogdan Sipariş Açar)** | **HAYIR** |
 | **Üye Başvurusu Onaylama** | Evet (`public.approve_user`) | **HAYIR** | **HAYIR** | **HAYIR** |
@@ -44,9 +44,10 @@ Bu belge, **Mikro-ERP** projesinin bağlayıcı ürün mantığını, rol sını
    - **Neden?** (a) Bir mühendis ileride takım değiştirirse geçmiş siparişlerin bütçe ve departman geçmişi bozulmamalıdır. (b) Kaptan (`executive`) bir departman adına sipariş açtığında, Kaptanın kendi profilinde takım olmadığı için sipariş "takımsız/hayalet" kalmamalıdır.
    - Mühendis sipariş açtığında trigger otomatik olarak `NEW.team := public.my_team()` atar; Kaptan sipariş açtığında hedef departmanı seçer.
 
-2. **Görevler Ayrılığı (4-Göz İlkesi — Kendi Siparişini Onaylama Yasağı):**
-   - Kaptan / Koordinatör hem sipariş açma hem de sipariş onaylama yetkisine sahiptir; **ancak hiç kimse kendi açtığı siparişi (`requested_by = auth.uid()`) bizzat onaylayamaz**.
-   - Kaptanın açtığı siparişi Finans onaylar; mühendisin açtığı siparişi Finans veya Kaptan onaylar.
+2. **Kaptanın Kendi Siparişini Onaylayabilmesi (4-Göz kuralı kaldırıldı, 2026-11-24):**
+   - Kaptan / Koordinatör hem sipariş açabilir hem de kendi açtığı siparişi dahil onaylayabilir, satın alındı olarak işaretleyebilir ve fatura tutarını revize edebilir. Küçük ekipte ikinci onaycı beklemek gereksiz yavaşlık yaratıyordu.
+   - Mühendisin açtığı siparişi Finans veya Kaptan onaylar.
+   - Kendi siparişinde arayüzde "Reddet" gösterilmez; talebi geri çekmek için "İptal" (`DELETE`) kullanılır.
 
 3. **Zorunlu Sezonluk Bütçe Tavanı (Hard Budget Cap — 1.000.000 TL):**
    - Bütçe limiti yalnızca görsel bir grafik değildir. Bir sipariş `pending -> approved` veya `approved -> ordered` durumuna geçirilirken, veritabanı trigger'ı mevcut harcamaları (`approved`, `ordered`, `delivered` toplamı) kontrol eder.
