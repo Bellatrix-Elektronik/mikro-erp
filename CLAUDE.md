@@ -9,7 +9,7 @@ Bu belge, **Mikro-ERP** projesinin bağlayıcı ürün mantığını, rol sını
 - **Veritabanı, Auth ve İş Kuralları:** Supabase (PostgreSQL 15+, Supabase Auth, Row-Level Security + PL/pgSQL Trigger durum makinesi).
 - **Frontend & Sunucu Katmanı:** Next.js (App Router, TypeScript), `@supabase/ssr`, Server Actions.
 - **Arayüz Kütüphanesi:** Tailwind CSS + `shadcn/ui` + `@tanstack/react-table` + `lucide-react` + `Tremor` / `Recharts`.
-- **Yapay Zeka Katmanı:** `@google/genai` SDK (varsayılan `gemini-2.5-flash`, `GEMINI_MODEL` ortam değişkeniyle yapılandırılabilir), yalnızca Server Action üzerinde çalışır.
+- **Yapay Zeka Katmanı:** `@google/genai` SDK (varsayılan `gemini-3.6-flash`, `GEMINI_MODEL` ortam değişkeniyle yapılandırılabilir), yalnızca Server Action üzerinde çalışır.
 - **Arşivlenen Katman:** C++17 Crow backend (`src/*.cpp`, `include/`, `CMakeLists.txt`, `Dockerfile`, `docker-compose.yml`) aktif veri yolundan çıkarılmıştır.
 - **Prototip:** `index.html` yalnızca etkileşimli tasarım/akış referansıdır; üretim uygulamasında tüm veri işlemleri doğrudan Supabase üzerinden yürütülür.
 
@@ -79,7 +79,7 @@ Bu belge, **Mikro-ERP** projesinin bağlayıcı ürün mantığını, rol sını
 3. **`service_role` Yasağı:**
    - Next.js Server Action'lar ve Server Component'ler Supabase'e her zaman kullanıcının kendi oturumuyla (`@supabase/ssr`) bağlanır. `SUPABASE_SERVICE_ROLE_KEY` uygulama içi CRUD işlemlerinde kullanılmaz.
 4. **Yapay Zeka Sipariş Akışı (Önce Önizleme, Sonra Kayıt):**
-   - Gemini (`@google/genai`, `gemini-2.5-flash`) serbest metni şematik JSON'a ayrıştırır ve kullanıcıya **düzenlenebilir önizleme** olarak sunar. Kullanıcı onayladıktan sonra standart sipariş oluşturma akışıyla kaydedilir.
+   - Gemini (`@google/genai`, `gemini-3.6-flash`) serbest metni şematik JSON'a ayrıştırır ve kullanıcıya **düzenlenebilir önizleme** olarak sunar. Kullanıcı onayladıktan sonra standart sipariş oluşturma akışıyla kaydedilir.
 
 ---
 
@@ -130,7 +130,7 @@ Bu belge, **Mikro-ERP** projesinin bağlayıcı ürün mantığını, rol sını
 NEXT_PUBLIC_SUPABASE_URL=https://your-project.supabase.co
 NEXT_PUBLIC_SUPABASE_ANON_KEY=your-anon-key
 GEMINI_API_KEY=your-gemini-api-key
-GEMINI_MODEL=gemini-2.5-flash
+GEMINI_MODEL=gemini-3.6-flash
 DISCORD_WEBHOOK_URL=
 TELEGRAM_BOT_TOKEN=
 TELEGRAM_CHAT_ID=
