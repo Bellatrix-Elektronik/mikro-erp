@@ -1,10 +1,15 @@
 "use client";
 
-import { useActionState, useEffect } from "react";
+import { useActionState, useEffect, useId } from "react";
 import { createPart, updatePart, type PartFormState } from "@/app/actions/catalogActions";
 import { centsToInput } from "@/lib/money";
 import { TEAM_LABELS } from "@/lib/roles";
 import type { Part, TeamType } from "@/lib/supabase/database.types";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { FormError, FormField } from "@/components/ui/form-field";
 
 interface PartFormProps {
   /** Düzenleme modunda mevcut parça; yoksa yeni standart parça tanımlanır. */
@@ -12,11 +17,8 @@ interface PartFormProps {
   onDone: () => void;
 }
 
-const inputClass =
-  "w-full rounded-md border border-zinc-300 bg-white px-3 py-1.5 text-sm focus:border-zinc-500 focus:outline-none";
-const labelText = "text-xs font-medium text-zinc-700";
-
 export function PartForm({ part, onDone }: PartFormProps) {
+  const id = useId();
   const action = part ? updatePart.bind(null, part.id) : createPart;
   const [state, formAction, pending] = useActionState<PartFormState, FormData>(action, {});
 
@@ -27,86 +29,69 @@ export function PartForm({ part, onDone }: PartFormProps) {
   return (
     <form action={formAction} className="space-y-3">
       <div className="grid grid-cols-2 gap-3">
-        <label className="block space-y-1">
-          <span className={labelText}>Parça kodu</span>
-          <input name="code" required minLength={2} maxLength={64} defaultValue={part?.code} placeholder="ELK-0001" className={inputClass} />
-        </label>
-        <label className="block space-y-1">
-          <span className={labelText}>Departman</span>
-          <select name="department" required defaultValue={part?.department ?? ""} className={inputClass}>
-            <option value="" disabled>
+        <FormField label="Parça kodu" htmlFor={`${id}-code`}>
+          <Input id={`${id}-code`} name="code" required minLength={2} maxLength={64} defaultValue={part?.code} placeholder="ELK-0001" />
+        </FormField>
+        <FormField label="Departman" htmlFor={`${id}-dept`}>
+          <NativeSelect id={`${id}-dept`} name="department" required defaultValue={part?.department ?? ""} className="w-full">
+            <NativeSelectOption value="" disabled>
               Seçiniz
-            </option>
+            </NativeSelectOption>
             {(Object.keys(TEAM_LABELS) as TeamType[]).map((t) => (
-              <option key={t} value={t}>
+              <NativeSelectOption key={t} value={t}>
                 {TEAM_LABELS[t]}
-              </option>
+              </NativeSelectOption>
             ))}
-          </select>
-        </label>
+          </NativeSelect>
+        </FormField>
       </div>
 
-      <label className="block space-y-1">
-        <span className={labelText}>Parça adı</span>
-        <input name="name" required minLength={2} maxLength={255} defaultValue={part?.name} className={inputClass} />
-      </label>
+      <FormField label="Parça adı" htmlFor={`${id}-name`}>
+        <Input id={`${id}-name`} name="name" required minLength={2} maxLength={255} defaultValue={part?.name} />
+      </FormField>
 
       <div className="grid grid-cols-2 gap-3">
-        <label className="block space-y-1">
-          <span className={labelText}>Kategori</span>
-          <input name="category" required minLength={2} maxLength={100} defaultValue={part?.category} placeholder="Motor sürücü" className={inputClass} />
-        </label>
-        <label className="block space-y-1">
-          <span className={labelText}>Referans birim fiyat (TL)</span>
-          <input
+        <FormField label="Kategori" htmlFor={`${id}-cat`}>
+          <Input id={`${id}-cat`} name="category" required minLength={2} maxLength={100} defaultValue={part?.category} placeholder="Motor sürücü" />
+        </FormField>
+        <FormField label="Referans birim fiyat (TL)" htmlFor={`${id}-price`}>
+          <Input
+            id={`${id}-price`}
             name="unit_price"
             inputMode="decimal"
             required
             placeholder="1.250,00"
             defaultValue={part ? centsToInput(part.unit_price_cents) : ""}
-            className={inputClass}
           />
-        </label>
+        </FormField>
       </div>
 
       <div className="grid grid-cols-2 gap-3">
-        <label className="block space-y-1">
-          <span className={labelText}>Tedarikçi (opsiyonel)</span>
-          <input name="supplier" maxLength={150} defaultValue={part?.supplier ?? ""} className={inputClass} />
-        </label>
-        <label className="block space-y-1">
-          <span className={labelText}>Stok durumu</span>
-          <input name="stock_status" maxLength={50} defaultValue={part?.stock_status ?? "Onaylı Standart"} className={inputClass} />
-        </label>
+        <FormField label="Tedarikçi (opsiyonel)" htmlFor={`${id}-sup`}>
+          <Input id={`${id}-sup`} name="supplier" maxLength={150} defaultValue={part?.supplier ?? ""} />
+        </FormField>
+        <FormField label="Stok durumu" htmlFor={`${id}-stock`}>
+          <Input id={`${id}-stock`} name="stock_status" maxLength={50} defaultValue={part?.stock_status ?? "Onaylı Standart"} />
+        </FormField>
       </div>
 
-      <label className="block space-y-1">
-        <span className={labelText}>Ürün bağlantısı (opsiyonel)</span>
-        <input name="item_url" type="url" placeholder="https://" defaultValue={part?.item_url ?? ""} className={inputClass} />
-      </label>
+      <FormField label="Ürün bağlantısı (opsiyonel)" htmlFor={`${id}-url`}>
+        <Input id={`${id}-url`} name="item_url" type="url" placeholder="https://" defaultValue={part?.item_url ?? ""} />
+      </FormField>
 
-      <label className="block space-y-1">
-        <span className={labelText}>Açıklama (opsiyonel)</span>
-        <textarea name="description" rows={2} defaultValue={part?.description ?? ""} className={inputClass} />
-      </label>
+      <FormField label="Açıklama (opsiyonel)" htmlFor={`${id}-desc`}>
+        <Textarea id={`${id}-desc`} name="description" rows={2} defaultValue={part?.description ?? ""} />
+      </FormField>
 
-      {state.error && (
-        <p role="alert" className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
-          {state.error}
-        </p>
-      )}
+      <FormError message={state.error} />
 
       <div className="flex justify-end gap-2 pt-1">
-        <button type="button" onClick={onDone} className="rounded-md border border-zinc-300 px-3 py-1.5 text-sm hover:bg-zinc-50">
+        <Button type="button" variant="outline" onClick={onDone}>
           Vazgeç
-        </button>
-        <button
-          type="submit"
-          disabled={pending}
-          className="rounded-md bg-zinc-900 px-3 py-1.5 text-sm font-medium text-white hover:bg-zinc-800 disabled:opacity-50"
-        >
+        </Button>
+        <Button type="submit" disabled={pending}>
           {pending ? "Kaydediliyor…" : part ? "Değişiklikleri Kaydet" : "Parçayı Ekle"}
-        </button>
+        </Button>
       </div>
     </form>
   );
