@@ -28,6 +28,11 @@ export function canApproveOrders(role: UserRole) {
   return role === "finance" || role === "executive";
 }
 
+/** Standart parça kütüphanesine ekleme/güncelleme yalnızca Kaptan / Koordinatör ve Finans'a aittir (İş Kuralı 6). */
+export function canManageCatalog(role: UserRole) {
+  return role === "finance" || role === "executive";
+}
+
 export function canManageMembers(role: UserRole) {
   return role === "executive";
 }

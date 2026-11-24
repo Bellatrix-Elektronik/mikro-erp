@@ -93,6 +93,7 @@ export type Database = {
           item_url?: string | null;
           stock_status?: string;
           description?: string | null;
+          created_by?: string | null;
         };
         Update: {
           code?: string;
