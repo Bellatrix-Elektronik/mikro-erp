@@ -1,16 +1,27 @@
 import { notFound } from "next/navigation";
 import { requireApprovedProfile } from "@/lib/auth";
 import { canManageMembers } from "@/lib/roles";
+import { createClient } from "@/lib/supabase/server";
+import { MembersBoard } from "@/components/members/MembersBoard";
 
 export default async function MembersPage() {
   const profile = await requireApprovedProfile();
   // Üye onayı yalnızca Kaptan / Koordinatör yetkisidir; asıl kontrol public.approve_user içindedir.
   if (!canManageMembers(profile.role)) notFound();
 
-  return (
-    <section className="space-y-1">
-      <h1 className="text-lg font-semibold">Üye Onayları</h1>
-      <p className="text-sm text-zinc-500">Kaptan / Koordinatör üye onay masası — henüz uygulanmadı.</p>
-    </section>
-  );
+  const supabase = await createClient();
+  const { data, error } = await supabase.from("users").select("*").order("created_at", { ascending: false });
+
+  if (error) {
+    return (
+      <p role="alert" className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+        Üye listesi yüklenemedi: {error.message}
+      </p>
+    );
+  }
+
+  const pending = data.filter((u) => !u.is_approved);
+  const approved = data.filter((u) => u.is_approved);
+
+  return <MembersBoard pending={pending} approved={approved} />;
 }
