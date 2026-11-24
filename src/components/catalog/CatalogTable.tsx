@@ -3,8 +3,24 @@
 import { useCallback, useMemo, useState, useTransition } from "react";
 import Link from "next/link";
 import { ExternalLink, Pencil, Plus, Search, ShoppingCart } from "lucide-react";
+import {
+  createColumnHelper,
+  getCoreRowModel,
+  getFilteredRowModel,
+  getSortedRowModel,
+  useReactTable,
+  type ColumnFiltersState,
+  type FilterFn,
+  type SortingState,
+} from "@tanstack/react-table";
 import { orderFromPart } from "@/app/actions/catalogActions";
 import { Modal } from "@/components/ui/Modal";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { FormError, FormField } from "@/components/ui/form-field";
+import { DataTable, SortableHeader } from "@/components/ui/data-table";
 import { PartForm } from "@/components/catalog/PartForm";
 import { formatTRY } from "@/lib/money";
 import { TEAM_LABELS, canCreateOrder, canManageCatalog } from "@/lib/roles";
@@ -18,16 +34,24 @@ interface CatalogTableProps {
 type DeptFilter = "all" | TeamType;
 type Dialog = { kind: "create" } | { kind: "edit"; part: Part } | { kind: "order"; part: Part };
 
-const inputClass =
-  "w-full rounded-md border border-zinc-300 bg-white px-3 py-1.5 text-sm focus:border-zinc-500 focus:outline-none";
-const iconBtn =
-  "inline-flex items-center gap-1 rounded-md border border-zinc-300 px-2 py-1 text-xs text-zinc-700 hover:bg-zinc-50 disabled:opacity-50";
+/** Kod, ad, kategori ve tedarikçide Türkçe büyük/küçük harf kuralıyla arar (İ/ı doğru eşleşir). */
+const searchParts: FilterFn<Part> = (row, _columnId, value: string) => {
+  const q = value.trim().toLocaleLowerCase("tr-TR");
+  if (!q) return true;
+  const p = row.original;
+  return [p.code, p.name, p.category, p.supplier ?? ""].some((v) => v.toLocaleLowerCase("tr-TR").includes(q));
+};
+
+const DEFAULT_SORT: SortingState = [{ id: "code", desc: false }];
+const getRowId = (p: Part) => p.id;
+const helper = createColumnHelper<Part>();
 
 export function CatalogTable({ parts, role }: CatalogTableProps) {
-  const [query, setQuery] = useState("");
-  const [dept, setDept] = useState<DeptFilter>("all");
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [sorting, setSorting] = useState<SortingState>(DEFAULT_SORT);
+  const [columnFilters, setColumnFilters] = useState<ColumnFiltersState>([]);
+  const [globalFilter, setGlobalFilter] = useState("");
 
   const isManager = canManageCatalog(role);
   const isOrderer = canCreateOrder(role);
@@ -35,56 +59,156 @@ export function CatalogTable({ parts, role }: CatalogTableProps) {
   const showDeptFilter = isManager;
 
   const close = useCallback(() => setDialog(null), []);
+  const startOrder = useCallback((part: Part) => {
+    setNotice(null);
+    setDialog({ kind: "order", part });
+  }, []);
 
-  const visible = useMemo(() => {
-    const q = query.trim().toLocaleLowerCase("tr-TR");
-    return parts.filter((p) => {
-      if (dept !== "all" && p.department !== dept) return false;
-      if (!q) return true;
-      return [p.code, p.name, p.category, p.supplier ?? ""].some((v) => v.toLocaleLowerCase("tr-TR").includes(q));
-    });
-  }, [parts, query, dept]);
+  const columns = useMemo(
+    () => [
+      helper.accessor("code", {
+        header: ({ column }) => <SortableHeader column={column}>Kod</SortableHeader>,
+        cell: ({ getValue }) => <span className="font-mono text-xs">{getValue()}</span>,
+        sortingFn: "text",
+      }),
+      helper.accessor("name", {
+        header: ({ column }) => <SortableHeader column={column}>Parça</SortableHeader>,
+        sortingFn: "text",
+        meta: { className: "whitespace-normal" },
+        cell: ({ row }) => {
+          const p = row.original;
+          return (
+            <>
+              <div className="flex items-center gap-1.5">
+                <span className="font-medium">{p.name}</span>
+                {p.item_url && (
+                  <a
+                    href={p.item_url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    title="Ürün bağlantısı"
+                    className="text-muted-foreground hover:text-foreground"
+                  >
+                    <ExternalLink className="h-3.5 w-3.5" strokeWidth={1.75} />
+                  </a>
+                )}
+              </div>
+              {p.description && <div className="mt-0.5 text-xs text-muted-foreground">{p.description}</div>}
+            </>
+          );
+        },
+      }),
+      helper.accessor("category", {
+        header: ({ column }) => <SortableHeader column={column}>Kategori</SortableHeader>,
+        cell: ({ getValue }) => <span className="text-muted-foreground">{getValue()}</span>,
+        sortingFn: "text",
+      }),
+      helper.accessor("department", {
+        header: ({ column }) => <SortableHeader column={column}>Departman</SortableHeader>,
+        cell: ({ getValue }) => <span className="text-muted-foreground">{TEAM_LABELS[getValue()]}</span>,
+        sortingFn: "text",
+        filterFn: "equals",
+      }),
+      helper.accessor((p) => p.supplier ?? "", {
+        id: "supplier",
+        header: ({ column }) => <SortableHeader column={column}>Tedarikçi</SortableHeader>,
+        cell: ({ getValue }) => <span className="text-muted-foreground">{getValue() || "—"}</span>,
+        sortingFn: "text",
+      }),
+      helper.accessor("unit_price_cents", {
+        header: ({ column }) => <SortableHeader column={column}>Birim Fiyat</SortableHeader>,
+        cell: ({ getValue }) => formatTRY(getValue()),
+        sortingFn: "basic",
+        meta: { className: "text-right tabular-nums" },
+      }),
+      helper.accessor("stock_status", {
+        header: "Durum",
+        enableSorting: false,
+        cell: ({ getValue }) => <Badge variant="outline">{getValue()}</Badge>,
+      }),
+      helper.display({
+        id: "actions",
+        header: "İşlemler",
+        meta: { className: "text-right" },
+        cell: ({ row }) => (
+          <div className="flex justify-end gap-1">
+            {isOrderer && (
+              <Button variant="outline" size="xs" onClick={() => startOrder(row.original)}>
+                <ShoppingCart strokeWidth={1.75} /> Sipariş Aç
+              </Button>
+            )}
+            {isManager && (
+              <Button variant="outline" size="xs" onClick={() => setDialog({ kind: "edit", part: row.original })}>
+                <Pencil strokeWidth={1.75} /> Düzenle
+              </Button>
+            )}
+          </div>
+        ),
+      }),
+    ],
+    [isOrderer, isManager, startOrder],
+  );
+
+  const table = useReactTable({
+    data: parts,
+    columns,
+    getRowId,
+    state: { sorting, columnFilters, globalFilter },
+    onSortingChange: setSorting,
+    onColumnFiltersChange: setColumnFilters,
+    onGlobalFilterChange: setGlobalFilter,
+    globalFilterFn: searchParts,
+    getCoreRowModel: getCoreRowModel(),
+    getSortedRowModel: getSortedRowModel(),
+    getFilteredRowModel: getFilteredRowModel(),
+  });
+
+  const dept = (columnFilters.find((f) => f.id === "department")?.value as TeamType | undefined) ?? "all";
+  const setDept = (d: DeptFilter) => setColumnFilters(d === "all" ? [] : [{ id: "department", value: d }]);
+
+  const emptyMessage =
+    parts.length === 0
+      ? isManager
+        ? "Kütüphane boş. Sağ üstteki \"Yeni Parça\" ile ilk standart parçayı tanımlayabilirsiniz."
+        : "Departmanınızın kütüphanesinde henüz parça yok."
+      : "Aramanızla eşleşen parça yok.";
 
   return (
     <section className="space-y-4">
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-lg font-semibold">Parça Kataloğu</h1>
-          <p className="text-sm text-zinc-500">{parts.length} onaylı standart parça</p>
+          <p className="text-sm text-muted-foreground">{parts.length} onaylı standart parça</p>
         </div>
         {isManager && (
-          <button
-            type="button"
-            onClick={() => setDialog({ kind: "create" })}
-            className="inline-flex items-center gap-1.5 rounded-md bg-zinc-900 px-3 py-1.5 text-sm font-medium text-white hover:bg-zinc-800"
-          >
-            <Plus className="h-4 w-4" strokeWidth={1.75} />
+          <Button onClick={() => setDialog({ kind: "create" })}>
+            <Plus strokeWidth={1.75} />
             Yeni Parça
-          </button>
+          </Button>
         )}
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
         <div className="relative w-full max-w-xs">
-          <Search className="pointer-events-none absolute left-2.5 top-2 h-4 w-4 text-zinc-400" strokeWidth={1.75} />
-          <input
+          <Search className="pointer-events-none absolute top-1/2 left-2.5 h-4 w-4 -translate-y-1/2 text-muted-foreground" strokeWidth={1.75} />
+          <Input
             type="search"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            value={globalFilter}
+            onChange={(e) => setGlobalFilter(e.target.value)}
             placeholder="Kod, ad, kategori veya tedarikçi"
             aria-label="Katalogda ara"
-            className={`${inputClass} pl-8`}
+            className="pl-8"
           />
         </div>
         {showDeptFilter && (
-          <select value={dept} onChange={(e) => setDept(e.target.value as DeptFilter)} aria-label="Departman" className="rounded-md border border-zinc-300 bg-white px-3 py-1.5 text-sm">
-            <option value="all">Tüm departmanlar</option>
+          <NativeSelect value={dept} onChange={(e) => setDept(e.target.value as DeptFilter)} aria-label="Departman">
+            <NativeSelectOption value="all">Tüm departmanlar</NativeSelectOption>
             {(Object.keys(TEAM_LABELS) as TeamType[]).map((t) => (
-              <option key={t} value={t}>
+              <NativeSelectOption key={t} value={t}>
                 {TEAM_LABELS[t]}
-              </option>
+              </NativeSelectOption>
             ))}
-          </select>
+          </NativeSelect>
         )}
       </div>
 
@@ -97,79 +221,7 @@ export function CatalogTable({ parts, role }: CatalogTableProps) {
         </p>
       )}
 
-      <div className="overflow-x-auto rounded-lg border border-zinc-200 bg-white">
-        <table className="w-full text-sm">
-          <thead className="border-b border-zinc-200 bg-zinc-50 text-left text-xs font-medium text-zinc-500">
-            <tr>
-              <th className="px-3 py-2">Kod</th>
-              <th className="px-3 py-2">Parça</th>
-              <th className="px-3 py-2">Kategori</th>
-              <th className="px-3 py-2">Departman</th>
-              <th className="px-3 py-2">Tedarikçi</th>
-              <th className="px-3 py-2 text-right">Birim Fiyat</th>
-              <th className="px-3 py-2">Durum</th>
-              <th className="px-3 py-2 text-right">İşlemler</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-zinc-100">
-            {visible.length === 0 && (
-              <tr>
-                <td colSpan={8} className="px-3 py-10 text-center text-zinc-500">
-                  {parts.length === 0
-                    ? isManager
-                      ? "Kütüphane boş. Sağ üstteki \"Yeni Parça\" ile ilk standart parçayı tanımlayabilirsiniz."
-                      : "Departmanınızın kütüphanesinde henüz parça yok."
-                    : "Aramanızla eşleşen parça yok."}
-                </td>
-              </tr>
-            )}
-            {visible.map((p) => (
-              <tr key={p.id} className="align-top hover:bg-zinc-50/60">
-                <td className="whitespace-nowrap px-3 py-2 font-mono text-xs text-zinc-700">{p.code}</td>
-                <td className="px-3 py-2">
-                  <div className="flex items-center gap-1.5">
-                    <span className="font-medium">{p.name}</span>
-                    {p.item_url && (
-                      <a href={p.item_url} target="_blank" rel="noopener noreferrer" title="Ürün bağlantısı" className="text-zinc-400 hover:text-zinc-700">
-                        <ExternalLink className="h-3.5 w-3.5" strokeWidth={1.75} />
-                      </a>
-                    )}
-                  </div>
-                  {p.description && <div className="mt-0.5 text-xs text-zinc-500">{p.description}</div>}
-                </td>
-                <td className="px-3 py-2 text-zinc-600">{p.category}</td>
-                <td className="px-3 py-2 text-zinc-600">{TEAM_LABELS[p.department]}</td>
-                <td className="px-3 py-2 text-zinc-600">{p.supplier ?? "—"}</td>
-                <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums">{formatTRY(p.unit_price_cents)}</td>
-                <td className="px-3 py-2">
-                  <span className="inline-block rounded border border-zinc-200 bg-zinc-50 px-1.5 py-0.5 text-xs text-zinc-700">{p.stock_status}</span>
-                </td>
-                <td className="px-3 py-2">
-                  <div className="flex justify-end gap-1">
-                    {isOrderer && (
-                      <button
-                        type="button"
-                        className={iconBtn}
-                        onClick={() => {
-                          setNotice(null);
-                          setDialog({ kind: "order", part: p });
-                        }}
-                      >
-                        <ShoppingCart className="h-3.5 w-3.5" strokeWidth={1.75} /> Sipariş Aç
-                      </button>
-                    )}
-                    {isManager && (
-                      <button type="button" className={iconBtn} onClick={() => setDialog({ kind: "edit", part: p })}>
-                        <Pencil className="h-3.5 w-3.5" strokeWidth={1.75} /> Düzenle
-                      </button>
-                    )}
-                  </div>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <DataTable table={table} emptyMessage={emptyMessage} />
 
       {dialog?.kind === "create" && (
         <Modal title="Yeni Standart Parça" onClose={close}>
@@ -228,19 +280,19 @@ function OrderFromPartDialog({
         }}
       >
         <dl className="grid grid-cols-2 gap-y-1 text-sm">
-          <dt className="text-zinc-500">Parça</dt>
+          <dt className="text-muted-foreground">Parça</dt>
           <dd className="font-medium">
             {part.code} — {part.name}
           </dd>
-          <dt className="text-zinc-500">Departman</dt>
+          <dt className="text-muted-foreground">Departman</dt>
           <dd>{TEAM_LABELS[part.department]}</dd>
-          <dt className="text-zinc-500">Birim fiyat</dt>
+          <dt className="text-muted-foreground">Birim fiyat</dt>
           <dd className="tabular-nums">{formatTRY(part.unit_price_cents)}</dd>
         </dl>
 
-        <label className="block space-y-1">
-          <span className="text-xs font-medium text-zinc-700">Adet</span>
-          <input
+        <FormField label="Adet" htmlFor="part-order-qty">
+          <Input
+            id="part-order-qty"
             type="number"
             min={1}
             max={100000}
@@ -249,32 +301,23 @@ function OrderFromPartDialog({
             autoFocus
             value={quantity}
             onChange={(e) => setQuantity(e.target.value)}
-            className={inputClass}
           />
-        </label>
+        </FormField>
 
-        <div className="flex items-center justify-between rounded-md bg-zinc-50 px-3 py-2 text-sm">
-          <span className="text-zinc-600">Tahmini toplam</span>
+        <div className="flex items-center justify-between rounded-md bg-muted px-3 py-2 text-sm">
+          <span className="text-muted-foreground">Tahmini toplam</span>
           <span className="font-medium tabular-nums">{validQty ? formatTRY(part.unit_price_cents * qty) : "—"}</span>
         </div>
 
-        {error && (
-          <p role="alert" className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
-            {error}
-          </p>
-        )}
+        <FormError message={error ?? undefined} />
 
         <div className="flex justify-end gap-2 pt-1">
-          <button type="button" onClick={onClose} className="rounded-md border border-zinc-300 px-3 py-1.5 text-sm hover:bg-zinc-50">
+          <Button type="button" variant="outline" onClick={onClose}>
             Vazgeç
-          </button>
-          <button
-            type="submit"
-            disabled={pending || !validQty}
-            className="rounded-md bg-zinc-900 px-3 py-1.5 text-sm font-medium text-white hover:bg-zinc-800 disabled:opacity-50"
-          >
+          </Button>
+          <Button type="submit" disabled={pending || !validQty}>
             {pending ? "Oluşturuluyor…" : "Talebi Oluştur"}
-          </button>
+          </Button>
         </div>
       </form>
     </Modal>
