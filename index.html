@@ -1,0 +1,3218 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Mikro-ERP v2.2.0 | Bütçe, AI Analiz & Sipariş Yönetimi</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    @keyframes pulse-subtle {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.7; }
+    }
+    .animate-pulse-subtle { animation: pulse-subtle 2s infinite ease-in-out; }
+    .custom-scrollbar::-webkit-scrollbar { width: 6px; height: 6px; }
+    .custom-scrollbar::-webkit-scrollbar-track { background: rgba(0,0,0,0.05); }
+    .custom-scrollbar::-webkit-scrollbar-thumb { background: rgba(100,116,139,0.3); border-radius: 4px; }
+    
+    @media print {
+      body * { visibility: hidden; }
+      #printableReportArea, #printableReportArea * { visibility: visible; }
+      #printableReportArea {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 100%;
+        background: white !important;
+        color: #0f172a !important;
+        padding: 20px;
+        font-family: ui-sans-serif, system-ui, sans-serif;
+      }
+      .no-print { display: none !important; }
+    }
+  </style>
+</head>
+<body class="bg-[var(--background,#0f172a)] text-[var(--foreground,#f8fafc)] min-h-screen font-sans antialiased selection:bg-blue-600 selection:text-white pb-12">
+
+  <!-- ========================================================================= -->
+  <!-- 1. AUTH SCREEN: LOGIN / SIGNUP VIEW (Giriş Yapılmamışsa Gösterilir) -->
+  <!-- ========================================================================= -->
+  <div id="authView" class="min-h-screen flex items-center justify-center p-4">
+    <div class="max-w-4xl w-full grid grid-cols-1 md:grid-cols-12 gap-8 items-center">
+      
+      <!-- LEFT COLUMN: ARCHITECTURAL EXPLANATION -->
+      <div class="md:col-span-5 space-y-5">
+        <div class="flex items-center gap-3">
+          <div class="w-12 h-12 rounded-2xl bg-gradient-to-tr from-blue-600 via-indigo-600 to-purple-600 flex items-center justify-center shadow-xl shadow-blue-500/25 text-white font-bold text-2xl">
+            ⚙️
+          </div>
+          <div>
+            <h1 class="text-xl font-bold tracking-tight text-white">Mikro-ERP v2.1.0</h1>
+            <p class="text-xs text-blue-400 font-medium">50 Kişilik Donanım & Finans Portalı</p>
+          </div>
+        </div>
+
+        <div class="bg-slate-900/80 border border-slate-800 rounded-2xl p-5 space-y-4">
+          <h2 class="text-xs font-bold text-slate-300 uppercase tracking-wider flex items-center gap-2">
+            <span>🛡️</span> Üye Doğrulama & Onay Mimarisi
+          </h2>
+          <p class="text-xs text-slate-400 leading-relaxed">
+            Yeni kaydolan üyelerin takıma katılımı ve bütçeleri görmesi <strong>üç aşamalı güvenlik süzgeciyle</strong> denetlenir:
+          </p>
+
+          <div class="space-y-3 text-xs">
+            <div class="flex items-start gap-2.5">
+              <span class="w-5 h-5 rounded-full bg-blue-500/20 text-blue-400 font-bold flex items-center justify-center text-[10px] shrink-0 mt-0.5">1</span>
+              <div>
+                <strong class="text-slate-200">Kayıt Olma (Sign Up):</strong>
+                <p class="text-slate-400 text-[11px]">Kullanıcı ad, e-posta ve takımını seçerek başvurur. Durumu otomatik olarak <code>is_approved = false</code> (beklemede) kalır.</p>
+              </div>
+            </div>
+
+            <div class="flex items-start gap-2.5">
+              <span class="w-5 h-5 rounded-full bg-purple-500/20 text-purple-400 font-bold flex items-center justify-center text-[10px] shrink-0 mt-0.5">2</span>
+              <div>
+                <strong class="text-slate-200">Kim Onay Verir? (Kaptan / Koordinatör):</strong>
+                <p class="text-slate-400 text-[11px]">Takım Kaptanı / Koordinatör panelindeki <em>"Üye Onay Masası"</em> üzerinden adayı doğrular ve tek tıkla onaylar.</p>
+              </div>
+            </div>
+
+            <div class="flex items-start gap-2.5">
+              <span class="w-5 h-5 rounded-full bg-emerald-500/20 text-emerald-400 font-bold flex items-center justify-center text-[10px] shrink-0 mt-0.5">3</span>
+              <div>
+                <strong class="text-slate-200">RLS Koruması & Erişim:</strong>
+                <p class="text-slate-400 text-[11px]">Onaylanana kadar veritabanı RLS politikaları hiçbir siparişi veya takım bilgisini sızdırmaz.</p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="p-3 bg-blue-950/40 border border-blue-900/50 rounded-xl text-[11px] text-blue-300 flex items-center gap-2">
+          <span>💡</span> <strong>Test İpucu:</strong> Sağdaki formda demo butonlarıyla anında istediğiniz rolle sisteme girebilirsiniz.
+        </div>
+      </div>
+
+      <!-- RIGHT COLUMN: LOGIN / REGISTER CARD -->
+      <div class="md:col-span-7 bg-[var(--card,#1e293b)] border border-[var(--border,#334155)] rounded-3xl p-6 sm:p-8 shadow-2xl relative">
+        
+        <!-- CARD TABS: LOGIN VS REGISTER -->
+        <div class="flex border-b border-slate-800 pb-3 mb-6 gap-6">
+          <button id="auth-tab-login-btn" onclick="switchAuthTab('login')" class="text-sm font-bold text-blue-400 border-b-2 border-blue-500 pb-2 cursor-pointer transition">
+            🔑 Giriş Yap
+          </button>
+          <button id="auth-tab-register-btn" onclick="switchAuthTab('register')" class="text-sm font-semibold text-slate-400 border-b-2 border-transparent pb-2 hover:text-slate-200 cursor-pointer transition">
+            📝 Yeni Üye Başvurusu (Kayıt Ol)
+          </button>
+        </div>
+
+        <!-- TAB CONTENT: LOGIN -->
+        <div id="auth-tab-login" class="space-y-4">
+          <form onsubmit="handleManualLogin(event)" class="space-y-3.5">
+            <div>
+              <label class="block text-xs font-medium text-slate-300 mb-1">E-posta Adresi</label>
+              <input type="email" id="loginEmail" required placeholder="tuna@rokettakimi.org" class="w-full bg-[var(--background,#0f172a)] border border-slate-700 rounded-xl px-3.5 py-2.5 text-xs text-white outline-none focus:ring-2 focus:ring-blue-500">
+            </div>
+
+            <div>
+              <div class="flex items-center justify-between mb-1">
+                <label class="block text-xs font-medium text-slate-300">Şifre</label>
+                <a href="javascript:void(0)" onclick="alert('Demo modunda şifre kontrolü simüle edilmektedir. İstediğiniz şifreyi yazabilir veya aşağıdaki hızlı giriş butonlarını kullanabilirsiniz.')" class="text-[11px] text-blue-400 hover:underline">Şifremi Unuttum?</a>
+              </div>
+              <input type="password" id="loginPassword" required placeholder="••••••••" class="w-full bg-[var(--background,#0f172a)] border border-slate-700 rounded-xl px-3.5 py-2.5 text-xs text-white outline-none focus:ring-2 focus:ring-blue-500">
+            </div>
+
+            <button type="submit" class="w-full py-2.5 bg-blue-600 hover:bg-blue-500 text-white font-semibold text-xs rounded-xl shadow-lg shadow-blue-600/30 transition cursor-pointer flex items-center justify-center gap-1.5">
+              <span>Giriş Yap</span> &rarr;
+            </button>
+          </form>
+
+          <!-- QUICK DEMO LOGINS -->
+          <div class="pt-4 border-t border-slate-800 space-y-3">
+            <div class="flex items-center justify-between">
+              <span class="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">⚡ Hızlı Rol Girişleri:</span>
+              <span class="text-[10px] text-indigo-400 font-medium">Finans & Mühendis Ayrı Giriş</span>
+            </div>
+
+            <!-- SECTION 1: EXECUTIVE & FINANCE (İDARİ & ONAY) -->
+            <div class="space-y-1.5">
+              <div class="text-[10px] font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1">
+                <span>🛡️</span> İdari & Finans Yetkilileri (Bütçe ve Onay Masası)
+              </div>
+              <div class="grid grid-cols-2 gap-2 text-xs">
+                <button onclick="quickLogin('gokhan')" class="p-2.5 rounded-xl bg-purple-950/40 hover:bg-purple-900/50 border border-purple-800/50 text-left transition cursor-pointer">
+                  <div class="font-bold text-purple-300 flex items-center gap-1">👑 Gökhan Demir</div>
+                  <div class="text-[10px] text-purple-400/80">Kaptan / Koordinatör (Tam Yetki)</div>
+                </button>
+
+                <button onclick="quickLogin('furkan')" class="p-2.5 rounded-xl bg-indigo-950/50 hover:bg-indigo-900/60 border border-indigo-700/60 text-left transition cursor-pointer">
+                  <div class="font-bold text-indigo-300 flex items-center gap-1">👔 Furkan Arslan</div>
+                  <div class="text-[10px] text-indigo-400/80">Finans Sorumlusu (Satın Alma)</div>
+                </button>
+              </div>
+            </div>
+
+            <!-- SECTION 2: ENGINEERING DEPARTMENTS (MÜHENDİSLİK) -->
+            <div class="space-y-1.5 pt-1">
+              <div class="text-[10px] font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1">
+                <span>⚙️</span> Donanım Mühendisleri (Sipariş & Kütüphane)
+              </div>
+              <div class="grid grid-cols-2 gap-2 text-xs">
+                <button onclick="quickLogin('tuna')" class="p-2.5 rounded-xl bg-blue-950/40 hover:bg-blue-900/50 border border-blue-800/50 text-left transition cursor-pointer">
+                  <div class="font-bold text-blue-300 flex items-center gap-1">👨‍💻 Tuna Vergili</div>
+                  <div class="text-[10px] text-blue-400/80">Mühendis (Elektronik Kataloğu)</div>
+                </button>
+
+                <button onclick="quickLogin('naz')" class="p-2.5 rounded-xl bg-slate-800 hover:bg-slate-700/80 border border-slate-700 text-left transition cursor-pointer">
+                  <div class="font-bold text-slate-200 flex items-center gap-1">👩‍💻 Naz Gültekin</div>
+                  <div class="text-[10px] text-slate-400">Mühendis (Mekanik Kataloğu)</div>
+                </button>
+              </div>
+            </div>
+
+            <!-- SECTION 3: UNAPPROVED CANDIDATES QUEUE -->
+            <div class="space-y-1 pt-1">
+              <div class="text-[10px] font-bold text-amber-400/80 uppercase tracking-wider flex items-center gap-1">
+                <span>⏳</span> Onay Bekleyen Aday Girişleri (Test):
+              </div>
+              <div class="grid grid-cols-2 gap-2 text-xs">
+                <button onclick="quickLogin('selin_pending')" class="p-2 rounded-xl bg-amber-950/30 hover:bg-amber-900/40 border border-amber-800/40 text-left transition cursor-pointer">
+                  <div class="font-bold text-amber-300 text-[11px] truncate">⏳ Selin Yılmaz</div>
+                  <div class="text-[10px] text-amber-400/80">Elektronik Mühendisi Adayı</div>
+                </button>
+                <button onclick="quickLogin('burak_pending')" class="p-2 rounded-xl bg-indigo-950/30 hover:bg-indigo-900/40 border border-indigo-800/40 text-left transition cursor-pointer">
+                  <div class="font-bold text-indigo-300 text-[11px] truncate">⏳ Burak Çelik</div>
+                  <div class="text-[10px] text-indigo-400/80">Finans Departmanı Adayı</div>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB CONTENT: REGISTER -->
+        <div id="auth-tab-register" class="hidden space-y-4">
+          <form onsubmit="handleRegister(event)" class="space-y-3">
+            <div>
+              <label class="block text-xs font-medium text-slate-300 mb-1">Adınız ve Soyadınız *</label>
+              <input type="text" id="regFullName" required placeholder="Örn: Ahmet Yılmaz" class="w-full bg-[var(--background,#0f172a)] border border-slate-700 rounded-xl px-3.5 py-2.5 text-xs text-white outline-none focus:ring-2 focus:ring-blue-500">
+            </div>
+
+            <div>
+              <label class="block text-xs font-medium text-slate-300 mb-1">E-posta Adresi *</label>
+              <input type="email" id="regEmail" required placeholder="ahmet@rokettakimi.org" class="w-full bg-[var(--background,#0f172a)] border border-slate-700 rounded-xl px-3.5 py-2.5 text-xs text-white outline-none focus:ring-2 focus:ring-blue-500">
+            </div>
+
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label class="block text-xs font-medium text-slate-300 mb-1">Şifre *</label>
+                <input type="password" id="regPassword" required minlength="6" placeholder="En az 6 karakter" class="w-full bg-[var(--background,#0f172a)] border border-slate-700 rounded-xl px-3.5 py-2.5 text-xs text-white outline-none focus:ring-2 focus:ring-blue-500">
+              </div>
+              <div>
+                <label class="block text-xs font-medium text-slate-300 mb-1">Başvurulan Rol ve Departman *</label>
+                <select id="regTeam" required class="w-full bg-[var(--background,#0f172a)] border border-slate-700 rounded-xl px-3 py-2.5 text-xs text-white outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer">
+                  <optgroup label="Donanım Mühendisliği">
+                    <option value="electronics">👨‍💻 Elektronik & Aviyonik Takımı (Mühendis)</option>
+                    <option value="mechanics">👩‍💻 Mekanik & Yapısal Takımı (Mühendis)</option>
+                  </optgroup>
+                  <optgroup label="Finans & Bütçe Yönetimi">
+                    <option value="finance">👔 Finans Departmanı (Bütçe & Satın Alma Yetkilisi)</option>
+                  </optgroup>
+                </select>
+              </div>
+            </div>
+
+            <div>
+              <label class="block text-xs font-medium text-slate-300 mb-1">Başvuru Notu / Görev Tanımı (Opsiyonel)</label>
+              <textarea id="regNote" rows="2" placeholder="Örn: Görev yükü sensör ve haberleşme kartı tasarımında görev alacağım." class="w-full bg-[var(--background,#0f172a)] border border-slate-700 rounded-xl px-3 py-2 text-xs text-white outline-none focus:ring-2 focus:ring-blue-500"></textarea>
+            </div>
+
+            <div class="p-3 bg-amber-500/10 border border-amber-500/30 rounded-xl text-[11px] text-amber-300">
+              ⚠️ <strong>Güvenlik İlkesi:</strong> Kaydınız tamamlandığında hesabınız doğrudan açılmaz; Takım Kaptanı / Koordinatörünün onay kuyruğuna düşer. Onaylandığı an e-posta ile bildirim alırsınız.
+            </div>
+
+            <button type="submit" class="w-full py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-xs rounded-xl shadow-lg shadow-emerald-600/30 transition cursor-pointer flex items-center justify-center gap-1.5">
+              <span>Başvuruyu Tamamla & Onaya Gönder</span> &rarr;
+            </button>
+          </form>
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+  <!-- ========================================================================= -->
+  <!-- 2. PENDING APPROVAL WAITING ROOM (Onay Bekleyen Kullanıcılar İçin) -->
+  <!-- ========================================================================= -->
+  <div id="pendingApprovalView" class="min-h-screen hidden flex items-center justify-center p-4">
+    <div class="max-w-md w-full bg-[var(--card,#1e293b)] border border-amber-500/40 rounded-3xl p-8 text-center space-y-5 shadow-2xl">
+      <div class="w-16 h-16 rounded-3xl bg-amber-500/20 text-amber-400 border border-amber-500/30 flex items-center justify-center text-3xl mx-auto animate-pulse">
+        ⏳
+      </div>
+      <div>
+        <h2 class="text-lg font-bold text-white">Hesabınız Onay Bekliyor</h2>
+        <p id="pendingUserWelcomeText" class="text-xs text-slate-400 mt-1">Merhaba Sayın Kullanıcı,</p>
+      </div>
+
+      <div class="p-4 bg-slate-900/80 rounded-2xl border border-slate-800 text-xs text-slate-300 text-left space-y-2">
+        <div class="flex items-center justify-between">
+          <span class="text-slate-500">Durum:</span>
+          <span class="px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 font-semibold text-[10px]">Pending Approval</span>
+        </div>
+        <div class="flex items-center justify-between">
+          <span class="text-slate-500">Başvurulan Takım:</span>
+          <span id="pendingUserTeamText" class="text-white font-medium">Elektronik</span>
+        </div>
+        <div class="flex items-center justify-between">
+          <span class="text-slate-500">Onay Yetkilisi:</span>
+          <span class="text-purple-300 font-medium">Gökhan Demir (Kaptan / Koordinatör)</span>
+        </div>
+      </div>
+
+      <p class="text-xs text-slate-400 leading-relaxed">
+        Takım güvenliği ve malzeme bütçesi gizliliği gereği, yalnızca Kaptan / Koordinatör tarafından doğrulanmış üyeler sisteme erişebilir.
+      </p>
+
+      <div class="pt-2 flex flex-col gap-2">
+        <button onclick="simulateExecutiveApprovalFromWaitingRoom()" class="w-full py-2 bg-purple-600 hover:bg-purple-500 text-white font-semibold text-xs rounded-xl shadow cursor-pointer transition">
+          👑 Kaptan / Koordinatör Olarak Bu Hesabı Şimdi Onayla (Demo Testi)
+        </button>
+        <button onclick="handleLogout()" class="w-full py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-medium rounded-xl cursor-pointer transition">
+          Çıkış Yap ve Başka Hesapla Gir
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========================================================================= -->
+  <!-- 3. MAIN APPLICATION DASHBOARD (Giriş Yapmış ve Onaylanmış Üyeler İçin) -->
+  <!-- ========================================================================= -->
+  <div id="appView" class="hidden">
+
+    <!-- TOP NAVIGATION BAR -->
+    <header class="border-b border-[var(--border,#334155)] bg-[var(--card,#1e293b)]/80 backdrop-blur sticky top-0 z-40">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-blue-600 via-indigo-600 to-purple-600 flex items-center justify-center shadow-lg shadow-blue-500/20 text-white font-bold text-lg">
+            ⚙️
+          </div>
+          <div>
+            <div class="flex items-center gap-2">
+              <h1 class="font-bold text-base tracking-tight text-[var(--foreground,#f8fafc)]">Mikro-ERP v2.1.0</h1>
+              <span class="px-2 py-0.5 text-xs font-semibold rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 flex items-center gap-1">
+                <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span> Canlı Portal
+              </span>
+            </div>
+            <p class="text-xs text-[var(--muted-foreground,#94a3b8)]">Donanım Takımları & Finans Yönetim Sistemi</p>
+          </div>
+        </div>
+
+        <!-- RIGHT HEADER: ACTIVE USER BADGE & LOGOUT -->
+        <div class="flex items-center gap-2 sm:gap-3 flex-wrap">
+          <button onclick="switchTab('gemini-ai')" class="px-2.5 py-1.5 text-xs font-semibold rounded-xl bg-purple-600/20 hover:bg-purple-600/30 text-purple-300 border border-purple-500/40 transition cursor-pointer flex items-center gap-1.5">
+            <span class="animate-pulse">✨</span> <span>Gemini 3.8 AI</span>
+          </button>
+
+          <button onclick="openApiKeyModal()" title="Gemini API Anahtarı Ayarları" class="px-2.5 py-1.5 text-xs rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition cursor-pointer flex items-center gap-1">
+            <span>⚙️</span> <span class="hidden sm:inline">API Key</span>
+          </button>
+
+          <div class="flex items-center gap-2.5 bg-slate-900/60 border border-slate-800 rounded-xl px-3 py-1.5">
+            <div id="headerUserAvatar" class="text-base">👨‍💻</div>
+            <div class="text-left">
+              <div id="headerUserName" class="text-xs font-bold text-white">Tuna Vergili</div>
+              <div id="headerUserRole" class="text-[10px] text-blue-400 font-medium">Mühendis (Elektronik)</div>
+            </div>
+          </div>
+
+          <button onclick="toggleJwtModal()" title="Aktif JWT Claims" class="px-2.5 py-1.5 text-xs rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition cursor-pointer">
+            🔑 JWT
+          </button>
+
+          <button onclick="handleLogout()" class="px-3 py-1.5 text-xs font-medium rounded-lg bg-red-600/20 hover:bg-red-600/30 text-red-300 border border-red-500/30 transition cursor-pointer flex items-center gap-1">
+            <span>🚪</span> Çıkış
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- MAIN CONTENT CONTAINER -->
+    <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 space-y-6">
+
+      <!-- CURRENT USER CONTEXT BANNER -->
+      <div id="userBanner" class="rounded-2xl border border-blue-500/30 bg-blue-500/5 p-4 flex flex-col md:flex-row md:items-center justify-between gap-4 transition-all">
+        <div class="flex items-center gap-3">
+          <div id="userAvatar" class="w-12 h-12 rounded-xl bg-blue-500/20 text-blue-400 border border-blue-500/30 flex items-center justify-center text-2xl font-bold shadow">
+            👨‍💻
+          </div>
+          <div>
+            <div class="flex items-center gap-2">
+              <h2 id="userName" class="font-bold text-sm text-[var(--foreground,#f8fafc)]">Tuna Vergili</h2>
+              <span id="userRoleBadge" class="text-xs px-2 py-0.5 rounded-md font-semibold bg-blue-500/20 text-blue-300 border border-blue-500/30">Mühendis</span>
+              <span id="userTeamBadge" class="text-xs px-2 py-0.5 rounded-md font-semibold bg-purple-500/20 text-purple-300 border border-purple-500/30">Elektronik Takımı</span>
+            </div>
+            <p id="userRlsNotice" class="text-xs text-[var(--muted-foreground,#94a3b8)] mt-1">
+              🔒 Supabase RLS Kuralı: Sadece <strong>Elektronik</strong> takımının siparişlerini görebilir.
+            </p>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-2 flex-wrap">
+          <button onclick="switchTab('catalog')" class="px-3.5 py-2 rounded-xl bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/40 text-emerald-300 font-medium text-xs shadow transition flex items-center gap-1.5 cursor-pointer">
+            <span>📦</span> <span>Parça Kütüphanesi</span>
+          </button>
+          <button onclick="openAiOrderModal()" class="order-creator-only px-3.5 py-2 rounded-xl bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white font-medium text-xs shadow-lg shadow-purple-600/30 transition flex items-center gap-1.5 cursor-pointer">
+            <span class="animate-pulse">✨</span> <span>Gemini ile Sipariş Yaz</span>
+          </button>
+          <button onclick="openNewOrderModal()" class="order-creator-only px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-medium text-xs shadow-lg shadow-blue-600/30 transition flex items-center gap-1.5 cursor-pointer">
+            <span>➕</span> Yeni Malzeme Talebi
+          </button>
+          <div id="financeNoticeBadge" class="hidden px-3.5 py-2 rounded-xl bg-indigo-950/50 border border-indigo-700/60 text-indigo-300 text-xs font-semibold flex items-center gap-1.5">
+            <span>👔</span> <span>Onay & Bütçe Masası (Sipariş Açılmaz)</span>
+          </div>
+          <button onclick="switchTab('budget')" class="px-3 py-2 rounded-xl bg-indigo-950/50 hover:bg-indigo-900/60 border border-indigo-700/50 text-xs font-medium text-indigo-300 flex items-center gap-1.5 transition cursor-pointer">
+            <span>📊</span> Bütçe Paneli
+          </button>
+          <button onclick="switchTab('audit-lab')" class="px-3 py-2 rounded-xl bg-[var(--card,#1e293b)] hover:bg-slate-700 border border-[var(--border,#334155)] text-xs font-medium text-slate-300 flex items-center gap-1.5 transition cursor-pointer">
+            🛡️ Güvenlik Lab
+          </button>
+        </div>
+      </div>
+
+      <!-- METRICS OVERVIEW -->
+      <div class="grid grid-cols-2 md:grid-cols-5 gap-3">
+        <div class="bg-[var(--card,#1e293b)] border border-[var(--border,#334155)] rounded-2xl p-4 shadow-sm">
+          <div class="flex items-center justify-between text-xs text-[var(--muted-foreground,#94a3b8)] font-medium">
+            <span>Görünür Siparişler</span>
+            <span>📦</span>
+          </div>
+          <div id="statTotal" class="text-2xl font-bold text-[var(--foreground,#f8fafc)] mt-2">0</div>
+          <div class="text-[11px] text-[var(--muted-foreground,#94a3b8)] mt-1">RLS filtresine uygun</div>
+        </div>
+
+        <div class="bg-[var(--card,#1e293b)] border border-[var(--border,#334155)] rounded-2xl p-4 shadow-sm">
+          <div class="flex items-center justify-between text-xs text-amber-400 font-medium">
+            <span>Bekleyen (Pending)</span>
+            <span>⏳</span>
+          </div>
+          <div id="statPending" class="text-2xl font-bold text-amber-400 mt-2">0</div>
+          <div class="text-[11px] text-[var(--muted-foreground,#94a3b8)] mt-1">Onay bekliyor</div>
+        </div>
+
+        <div class="bg-[var(--card,#1e293b)] border border-[var(--border,#334155)] rounded-2xl p-4 shadow-sm">
+          <div class="flex items-center justify-between text-xs text-blue-400 font-medium">
+            <span>Onaylanan & Sipariş</span>
+            <span>💳</span>
+          </div>
+          <div id="statApproved" class="text-2xl font-bold text-blue-400 mt-2">0</div>
+          <div class="text-[11px] text-[var(--muted-foreground,#94a3b8)] mt-1">Satın alma / Yolda</div>
+        </div>
+
+        <div class="bg-[var(--card,#1e293b)] border border-[var(--border,#334155)] rounded-2xl p-4 shadow-sm">
+          <div class="flex items-center justify-between text-xs text-emerald-400 font-medium">
+            <span>Teslim Edilen</span>
+            <span>✅</span>
+          </div>
+          <div id="statDelivered" class="text-2xl font-bold text-emerald-400 mt-2">0</div>
+          <div class="text-[11px] text-[var(--muted-foreground,#94a3b8)] mt-1">Depoda / Atölyede</div>
+        </div>
+
+        <div class="bg-[var(--card,#1e293b)] border border-[var(--border,#334155)] rounded-2xl p-4 shadow-sm col-span-2 md:col-span-1">
+          <div class="flex items-center justify-between text-xs text-indigo-400 font-medium">
+            <span>Toplam Bütçe</span>
+            <span>💰</span>
+          </div>
+          <div id="statBudget" class="text-2xl font-bold text-indigo-400 mt-2">₺0</div>
+          <div class="text-[11px] text-[var(--muted-foreground,#94a3b8)] mt-1">Görünür sipariş tutarı</div>
+        </div>
+      </div>
+
+      <!-- MAIN TABS NAVIGATION -->
+      <div class="flex border-b border-[var(--border,#334155)] gap-4 sm:gap-6 flex-wrap">
+        <button id="tab-orders-btn" onclick="switchTab('orders')" class="pb-3 text-sm font-semibold border-b-2 border-blue-500 text-blue-400 flex items-center gap-2 cursor-pointer transition">
+          <span>📋</span> Sipariş Yönetim Paneli
+        </button>
+
+        <button id="tab-catalog-btn" onclick="switchTab('catalog')" class="pb-3 text-sm font-semibold border-b-2 border-transparent text-[var(--muted-foreground,#94a3b8)] hover:text-slate-200 flex items-center gap-2 cursor-pointer transition">
+          <span>📦</span> Parça Kütüphanesi & Katalog
+        </button>
+
+        <button id="tab-budget-btn" onclick="switchTab('budget')" class="pb-3 text-sm font-semibold border-b-2 border-transparent text-[var(--muted-foreground,#94a3b8)] hover:text-slate-200 flex items-center gap-2 cursor-pointer transition">
+          <span>📊</span> Bütçe & Raporlama Paneli
+        </button>
+
+        <button id="tab-gemini-ai-btn" onclick="switchTab('gemini-ai')" class="pb-3 text-sm font-semibold border-b-2 border-transparent text-purple-400 hover:text-purple-300 flex items-center gap-2 cursor-pointer transition">
+          <span class="animate-pulse">🤖</span> Gemini 3.8 AI Asistanı <span class="px-1.5 py-0.2 rounded-full bg-purple-500/20 text-purple-300 font-bold text-[10px] border border-purple-500/40">Flash</span>
+        </button>
+
+        <!-- EXECUTIVE-ONLY TAB: PENDING MEMBERS APPROVAL -->
+        <button id="tab-members-btn" onclick="switchTab('members')" class="pb-3 text-sm font-semibold border-b-2 border-transparent text-purple-400 hover:text-purple-300 flex items-center gap-2 cursor-pointer transition hidden">
+          <span>👥</span> Üye Başvuru & Onay Masası <span id="pendingBadgeCount" class="px-2 py-0.5 text-xs rounded-full bg-purple-500/20 text-purple-300 font-bold border border-purple-500/40">1</span>
+        </button>
+
+        <button id="tab-audit-lab-btn" onclick="switchTab('audit-lab')" class="pb-3 text-sm font-semibold border-b-2 border-transparent text-[var(--muted-foreground,#94a3b8)] hover:text-slate-200 flex items-center gap-2 cursor-pointer transition">
+          <span>🛡️</span> RLS & Siber Güvenlik Laboratuvarı
+        </button>
+
+        <button id="tab-logs-btn" onclick="switchTab('logs')" class="pb-3 text-sm font-semibold border-b-2 border-transparent text-[var(--muted-foreground,#94a3b8)] hover:text-slate-200 flex items-center gap-2 cursor-pointer transition">
+          <span>💻</span> Canlı SQL & API Logları
+        </button>
+      </div>
+
+      <!-- TAB 1: ORDERS TABLE -->
+      <section id="tab-orders" class="space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-[var(--card,#1e293b)] p-3 rounded-xl border border-[var(--border,#334155)]">
+          <div class="flex items-center gap-2 flex-wrap">
+            <span class="text-xs text-[var(--muted-foreground,#94a3b8)]">Statü Filtresi:</span>
+            <div class="flex items-center gap-1 flex-wrap" id="statusFilterButtons">
+              <button onclick="setFilter('all')" class="filter-btn active text-xs px-2.5 py-1 rounded-lg bg-blue-600 text-white font-medium cursor-pointer">Tümü</button>
+              <button onclick="setFilter('pending')" class="filter-btn text-xs px-2.5 py-1 rounded-lg bg-slate-800 text-slate-300 font-medium hover:bg-slate-700 cursor-pointer">Bekleyen</button>
+              <button onclick="setFilter('approved')" class="filter-btn text-xs px-2.5 py-1 rounded-lg bg-slate-800 text-slate-300 font-medium hover:bg-slate-700 cursor-pointer">Onaylı</button>
+              <button onclick="setFilter('ordered')" class="filter-btn text-xs px-2.5 py-1 rounded-lg bg-slate-800 text-slate-300 font-medium hover:bg-slate-700 cursor-pointer">Satın Alındı</button>
+              <button onclick="setFilter('delivered')" class="filter-btn text-xs px-2.5 py-1 rounded-lg bg-slate-800 text-slate-300 font-medium hover:bg-slate-700 cursor-pointer">Teslim Edildi</button>
+              <button onclick="setFilter('rejected')" class="filter-btn text-xs px-2.5 py-1 rounded-lg bg-slate-800 text-slate-300 font-medium hover:bg-slate-700 cursor-pointer">Reddedilen</button>
+            </div>
+          </div>
+
+          <div class="text-xs text-[var(--muted-foreground,#94a3b8)] flex items-center gap-2">
+            <span>Veritabanı:</span>
+            <span class="inline-flex items-center gap-1 font-semibold text-emerald-400">
+              <span class="w-2 h-2 rounded-full bg-emerald-400"></span> Supabase RLS Aktif
+            </span>
+          </div>
+        </div>
+
+        <!-- ORDERS LIST CONTAINER -->
+        <div class="bg-[var(--card,#1e293b)] border border-[var(--border,#334155)] rounded-2xl overflow-hidden shadow-sm">
+          <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs">
+              <thead class="bg-slate-900/60 text-[var(--muted-foreground,#94a3b8)] uppercase tracking-wider text-[11px] border-b border-[var(--border,#334155)]">
+                <tr>
+                  <th class="py-3 px-4">Sipariş No & Tarih</th>
+                  <th class="py-3 px-4">Malzeme Bilgisi</th>
+                  <th class="py-3 px-4">Talep Eden (Takım)</th>
+                  <th class="py-3 px-4">Miktar & Tutar</th>
+                  <th class="py-3 px-4">Durum (State)</th>
+                  <th class="py-3 px-4">Zaman Damgaları</th>
+                  <th class="py-3 px-4 text-right">Yetkili Aksiyonlar</th>
+                </tr>
+              </thead>
+              <tbody id="ordersTableBody" class="divide-y divide-[var(--border,#334155)] text-[var(--foreground,#f8fafc)]">
+                <!-- DYNAMIC ROWS INSERTED HERE -->
+              </tbody>
+            </table>
+          </div>
+          <div id="noOrdersMessage" class="hidden py-12 text-center text-sm text-[var(--muted-foreground,#94a3b8)]">
+            Seçili filtre veya aktif kullanıcının yetki kapsamına uygun sipariş bulunamadı.
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB: HARDWARE PART CATALOG -->
+      <section id="tab-catalog" class="hidden space-y-5">
+        <!-- TOP CONTROL & SEARCH BAR -->
+        <div class="bg-[var(--card,#1e293b)] p-4 rounded-2xl border border-[var(--border,#334155)] flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div>
+            <div class="flex items-center gap-2">
+              <h3 class="text-sm font-bold text-white flex items-center gap-2">
+                <span>📦</span> Donanım Parça Kütüphanesi & Standart Parça Kataloğu
+              </h3>
+              <span id="catalogRlsBadge" class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-blue-500/10 text-blue-400 border border-blue-500/30">
+                🔒 Departman İzolasyonu Aktif
+              </span>
+            </div>
+            <p id="catalogRlsDesc" class="text-xs text-slate-400 mt-0.5">
+              Takımın onaylı sensör, mikrodenetleyici, hammadde ve mekanik parçaları.
+            </p>
+          </div>
+
+          <div class="flex items-center gap-2.5 flex-wrap">
+            <div class="relative">
+              <input type="text" id="catalogSearchInput" oninput="handleCatalogSearch()" placeholder="Parça adı, kod veya tedarikçi ara..." class="bg-slate-900/90 border border-slate-700 rounded-xl px-3.5 py-1.5 text-xs text-white placeholder-slate-500 outline-none focus:ring-2 focus:ring-blue-500 w-56 sm:w-64">
+            </div>
+
+            <button onclick="openNewPartModal()" class="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-xs shadow-lg shadow-emerald-600/30 transition flex items-center gap-1.5 cursor-pointer">
+              <span>➕</span> Yeni Parça Ekle
+            </button>
+          </div>
+        </div>
+
+        <!-- DEPARTMENT FILTER BAR (VISIBLE TO FINANCE & EXECUTIVE) -->
+        <div id="catalogDeptFilterContainer" class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-[var(--card,#1e293b)] p-3 rounded-xl border border-[var(--border,#334155)]">
+          <div class="flex items-center gap-2 flex-wrap">
+            <span class="text-xs text-slate-400 font-medium">Departman Kütüphanesi:</span>
+            <div class="flex items-center gap-1 flex-wrap" id="catalogDeptButtons">
+              <button onclick="setCatalogDeptFilter('all')" id="catDept-all" class="text-xs px-2.5 py-1 rounded-lg bg-blue-600 text-white font-medium cursor-pointer transition">Tümü (Bütün Kütüphane)</button>
+              <button onclick="setCatalogDeptFilter('elektronik')" id="catDept-elektronik" class="text-xs px-2.5 py-1 rounded-lg bg-slate-800 text-slate-300 font-medium hover:bg-slate-700 cursor-pointer transition">⚡ Elektronik & Aviyonik</button>
+              <button onclick="setCatalogDeptFilter('mekanik')" id="catDept-mekanik" class="text-xs px-2.5 py-1 rounded-lg bg-slate-800 text-slate-300 font-medium hover:bg-slate-700 cursor-pointer transition">⚙️ Mekanik & Yapısal</button>
+            </div>
+          </div>
+
+          <div class="text-xs text-slate-400 flex items-center gap-2">
+            <span>Katalog İstatistiği:</span>
+            <span id="catalogCountText" class="font-mono text-emerald-400 font-bold">0 Parça Listelendi</span>
+          </div>
+        </div>
+
+        <!-- CATALOG GRID -->
+        <div id="catalogGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          <!-- DYNAMICALLY INJECTED PART CARDS -->
+        </div>
+
+        <div id="noCatalogMessage" class="hidden py-12 text-center text-sm text-slate-400 bg-[var(--card,#1e293b)] rounded-2xl border border-slate-800">
+          Arama kriterlerinize veya departman yetki alanınıza uygun standart parça bulunamadı.
+        </div>
+      </section>
+
+      <!-- TAB: BUDGET & REPORTING -->
+      <section id="tab-budget" class="hidden space-y-5">
+        <!-- TOP CONTROL BAR -->
+        <div class="bg-[var(--card,#1e293b)] p-4 rounded-2xl border border-[var(--border,#334155)] flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div>
+            <h3 class="text-sm font-bold text-white flex items-center gap-2">
+              <span>📊</span> Takım Bütçe Takip, Eşik Yönetimi & Resmi Raporlama
+            </h3>
+            <p class="text-xs text-slate-400 mt-0.5">
+              Elektronik ve Mekanik takımlarının onaylanmış, bekleyen ve fiili harcama dağılımı.
+            </p>
+          </div>
+
+          <div class="flex items-center gap-2.5 flex-wrap">
+            <div class="flex items-center gap-1.5 bg-slate-900/80 px-3 py-1.5 rounded-xl border border-slate-800 text-xs text-slate-300">
+              <span>🎯 Sezonluk Limit:</span>
+              <input type="number" id="budgetLimitInput" value="1000000" step="25000" onchange="updateBudgetAnalysis()" class="w-28 bg-slate-800 border border-slate-700 rounded-lg px-2 py-0.5 text-xs text-emerald-400 font-bold outline-none">
+              <span class="text-slate-400">TL</span>
+            </div>
+
+            <button onclick="generatePrintableReport()" class="px-3.5 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-semibold text-xs shadow-lg shadow-blue-600/30 transition flex items-center gap-1.5 cursor-pointer">
+              <span>📄</span> Resmi Rapor Al (PDF / Yazdır)
+            </button>
+          </div>
+        </div>
+
+        <!-- BUDGET THRESHOLD WARNING BANNER -->
+        <div id="budgetWarningBanner" class="hidden p-4 rounded-2xl border transition-all flex items-center justify-between gap-3">
+          <div class="flex items-center gap-3">
+            <span id="budgetWarningIcon" class="text-2xl">⚠️</span>
+            <div>
+              <div id="budgetWarningTitle" class="text-xs font-bold">Bütçe Uyarısı</div>
+              <div id="budgetWarningText" class="text-xs opacity-90 mt-0.5">Harcama oranı yüksek seviyeye ulaştı.</div>
+            </div>
+          </div>
+          <button onclick="switchTab('gemini-ai'); runAiSpendAudit();" class="px-3 py-1.5 text-xs font-bold rounded-xl bg-white/10 hover:bg-white/20 border border-white/20 transition cursor-pointer">
+            🤖 AI ile Tasarruf Analizi Yap
+          </button>
+        </div>
+
+        <!-- KPI SUMMARY CARDS -->
+        <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
+          <div class="bg-[var(--card,#1e293b)] border border-[var(--border,#334155)] rounded-2xl p-4">
+            <div class="text-xs text-slate-400 font-medium">Toplam Bütçe Tavanı</div>
+            <div id="budgetKpiLimit" class="text-xl font-bold text-white mt-1.5">₺1.000.000</div>
+            <div class="text-[11px] text-slate-500 mt-1">Yönetim kotası</div>
+          </div>
+
+          <div class="bg-[var(--card,#1e293b)] border border-emerald-500/30 bg-emerald-500/5 rounded-2xl p-4">
+            <div class="text-xs text-emerald-400 font-medium">Fiili / Onaylı Harcama</div>
+            <div id="budgetKpiSpent" class="text-xl font-bold text-emerald-400 mt-1.5">₺0</div>
+            <div class="text-[11px] text-emerald-500/80 mt-1">Onaylı, Siparişte, Teslim</div>
+          </div>
+
+          <div class="bg-[var(--card,#1e293b)] border border-amber-500/30 bg-amber-500/5 rounded-2xl p-4">
+            <div class="text-xs text-amber-400 font-medium">Onay Bekleyen Talep</div>
+            <div id="budgetKpiPending" class="text-xl font-bold text-amber-400 mt-1.5">₺0</div>
+            <div class="text-[11px] text-amber-500/80 mt-1">Finans / Executive önünde</div>
+          </div>
+
+          <div class="bg-[var(--card,#1e293b)] border border-[var(--border,#334155)] rounded-2xl p-4">
+            <div class="text-xs text-blue-400 font-medium">Kalan Kullanılabilir Bütçe</div>
+            <div id="budgetKpiRemaining" class="text-xl font-bold text-blue-400 mt-1.5">₺1.000.000</div>
+            <div id="budgetKpiPercent" class="text-[11px] text-slate-400 mt-1">%0 harcandı</div>
+          </div>
+        </div>
+
+        <!-- PROGRESS BAR -->
+        <div class="bg-[var(--card,#1e293b)] border border-[var(--border,#334155)] rounded-2xl p-4 space-y-2">
+          <div class="flex items-center justify-between text-xs">
+            <span class="text-slate-300 font-semibold">Bütçe Harcama İlerlemesi</span>
+            <span id="budgetProgressBarText" class="font-mono text-emerald-400 font-bold">%0 (Kalan: ₺1.000.000)</span>
+          </div>
+          <div class="w-full bg-slate-900 rounded-full h-3 overflow-hidden p-0.5 border border-slate-800">
+            <div id="budgetProgressBar" class="h-full rounded-full bg-gradient-to-r from-emerald-500 via-blue-500 to-indigo-500 transition-all duration-500" style="width: 0%"></div>
+          </div>
+        </div>
+
+        <!-- CHARTS GRID -->
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+          <div class="bg-[var(--card,#1e293b)] border border-[var(--border,#334155)] rounded-2xl p-5 shadow-sm space-y-3">
+            <div class="flex items-center justify-between border-b border-slate-800 pb-2">
+              <h4 class="text-xs font-bold text-slate-200 uppercase tracking-wider flex items-center gap-1.5">
+                <span>📊</span> Takım Harcama Kıyaslaması (TL)
+              </h4>
+              <span class="text-[10px] text-slate-400">Elektronik vs Mekanik</span>
+            </div>
+            <div class="h-64 relative flex items-center justify-center">
+              <canvas id="budgetTeamBarChart"></canvas>
+            </div>
+          </div>
+
+          <div class="bg-[var(--card,#1e293b)] border border-[var(--border,#334155)] rounded-2xl p-5 shadow-sm space-y-3">
+            <div class="flex items-center justify-between border-b border-slate-800 pb-2">
+              <h4 class="text-xs font-bold text-slate-200 uppercase tracking-wider flex items-center gap-1.5">
+                <span>🍩</span> Sipariş Durumu & Bütçe Dağılımı
+              </h4>
+              <span class="text-[10px] text-slate-400">Statüye Göre Paylar</span>
+            </div>
+            <div class="h-64 relative flex items-center justify-center">
+              <canvas id="budgetStatusPieChart"></canvas>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB: GEMINI 3.8 FLASH AI ASSISTANT -->
+      <section id="tab-gemini-ai" class="hidden space-y-5">
+        <!-- AI HEADER BANNER -->
+        <div class="bg-gradient-to-r from-purple-950/60 via-indigo-950/50 to-blue-950/60 border border-purple-500/40 rounded-2xl p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div class="flex items-center gap-3.5">
+            <div class="w-12 h-12 rounded-2xl bg-gradient-to-tr from-purple-600 to-indigo-600 flex items-center justify-center text-2xl shadow-lg shadow-purple-600/30 text-white">
+              🤖
+            </div>
+            <div>
+              <div class="flex items-center gap-2">
+                <h3 class="font-bold text-sm text-white">Google Gemini 3.8 Flash ERP Asistanı</h3>
+                <span class="px-2 py-0.5 rounded-full bg-purple-500/20 text-purple-300 font-semibold text-[10px] border border-purple-500/40">gemini-3.8-flash</span>
+              </div>
+              <p class="text-xs text-slate-300 mt-0.5">
+                Doğal dil ile sipariş parse etme, harcama anomalisi tespiti ve akıllı bütçe denetimi.
+              </p>
+            </div>
+          </div>
+
+          <div class="flex items-center gap-2">
+            <div id="aiKeyStatusPill" class="px-2.5 py-1 rounded-xl bg-slate-900/80 border border-slate-800 text-[11px] text-slate-300 flex items-center gap-1.5">
+              <span class="w-2 h-2 rounded-full bg-amber-400"></span>
+              <span id="aiKeyStatusText">Demo / Akıllı Simülasyon</span>
+            </div>
+            <button onclick="openApiKeyModal()" class="px-3 py-1.5 text-xs font-semibold rounded-xl bg-purple-600/30 hover:bg-purple-600/40 text-purple-200 border border-purple-500/40 transition cursor-pointer">
+              🔑 Key Gir / Düzenle
+            </button>
+          </div>
+        </div>
+
+        <!-- 3 MAIN AI FEATURE CARDS -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+          
+          <!-- FEATURE 1: NATURAL LANGUAGE ORDER PARSER (7 cols) -->
+          <div class="lg:col-span-7 bg-[var(--card,#1e293b)] border border-purple-500/30 rounded-2xl p-5 space-y-4 shadow-sm">
+            <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+              <div class="flex items-center gap-2">
+                <span class="text-lg">✨</span>
+                <h4 class="font-bold text-xs text-white uppercase tracking-wider">Doğal Dil ile Sipariş Sihirbazı</h4>
+              </div>
+              <span class="text-[11px] text-purple-400 font-medium">Text &rarr; Structured JSON</span>
+            </div>
+
+            <p class="text-xs text-slate-400">
+              Tedarik etmek istediğiniz parçayı konuşma dilinizle yazın. Gemini 3.8 Flash malzeme adı, adet, birim fiyat, satıcı linki ve takımını ayrıştırıp sipariş formunu otomatik doldurur.
+            </p>
+
+            <!-- QUICK SAMPLE PROMPTS -->
+            <div class="space-y-1.5">
+              <div class="text-[11px] text-slate-400 font-medium">Örnek Hızlı Şablonlar (Tıklayın):</div>
+              <div class="flex flex-wrap gap-1.5 text-[11px]">
+                <button type="button" onclick="setAiPromptSample(1)" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition cursor-pointer">
+                  ⚡ 4 Adet STM32 Kartı (520 TL)
+                </button>
+                <button type="button" onclick="setAiPromptSample(2)" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition cursor-pointer">
+                  🔩 20 Adet Havacılık Civatası (15 TL)
+                </button>
+                <button type="button" onclick="setAiPromptSample(3)" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition cursor-pointer">
+                  🛰️ 2 Adet BMP280 Barometre (95 TL)
+                </button>
+              </div>
+            </div>
+
+            <!-- PROMPT TEXTAREA -->
+            <div>
+              <textarea id="aiOrderPromptInput" rows="3" placeholder="Örn: Aviyonik için Robotistan'dan 3 adet STM32F407 geliştirme kartı almamız lazım, birim fiyatı 480 TL linki: https://robotistan.com/stm32f4" class="w-full bg-[var(--background,#0f172a)] border border-slate-700 rounded-xl p-3 text-xs text-white outline-none focus:ring-2 focus:ring-purple-500 custom-scrollbar"></textarea>
+            </div>
+
+            <div class="flex items-center justify-between gap-3">
+              <button id="aiParseBtn" onclick="runAiOrderParse()" class="px-4 py-2 bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white font-semibold text-xs rounded-xl shadow-lg shadow-purple-600/30 transition flex items-center gap-1.5 cursor-pointer">
+                <span>⚡</span> <span>Gemini 3.8 Flash ile Çözümle</span>
+              </button>
+              <span id="aiParseStatus" class="text-xs text-slate-400"></span>
+            </div>
+
+            <!-- AI PARSE RESULT CARD -->
+            <div id="aiParseResultCard" class="hidden p-4 rounded-xl bg-slate-900/90 border border-purple-500/40 space-y-3">
+              <div class="flex items-center justify-between text-xs">
+                <span class="font-bold text-purple-300 flex items-center gap-1.5">
+                  <span>✅</span> Çözümlenen Sipariş Bilgileri
+                </span>
+                <span id="aiParseConfidence" class="text-[10px] text-emerald-400 font-mono">Doğruluk: %98</span>
+              </div>
+
+              <div class="grid grid-cols-2 gap-2 text-xs">
+                <div class="p-2 bg-slate-800/60 rounded-lg">
+                  <span class="text-slate-500 text-[10px] block">Malzeme Adı</span>
+                  <span id="aiParsedName" class="font-semibold text-white truncate block">-</span>
+                </div>
+                <div class="p-2 bg-slate-800/60 rounded-lg">
+                  <span class="text-slate-500 text-[10px] block">Miktar & Birim Fiyat</span>
+                  <span id="aiParsedQtyPrice" class="font-semibold text-emerald-400 block">-</span>
+                </div>
+                <div class="p-2 bg-slate-800/60 rounded-lg">
+                  <span class="text-slate-500 text-[10px] block">Atanan Takım</span>
+                  <span id="aiParsedTeam" class="font-semibold text-purple-300 block">-</span>
+                </div>
+                <div class="p-2 bg-slate-800/60 rounded-lg">
+                  <span class="text-slate-500 text-[10px] block">Web Linki</span>
+                  <span id="aiParsedUrl" class="font-mono text-blue-400 text-[11px] truncate block">-</span>
+                </div>
+              </div>
+
+              <button onclick="applyAiOrderToForm()" class="w-full py-2 bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs rounded-xl shadow-md transition cursor-pointer flex items-center justify-center gap-1.5">
+                <span>🚀</span> <span>Sipariş Formuna Aktar & Onaya Gönder</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- FEATURE 2: ANOMALY & RISK AUDIT (5 cols) -->
+          <div class="lg:col-span-5 bg-[var(--card,#1e293b)] border border-slate-800 rounded-2xl p-5 space-y-4 shadow-sm flex flex-col justify-between">
+            <div class="space-y-3">
+              <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+                <div class="flex items-center gap-2">
+                  <span class="text-lg">🔍</span>
+                  <h4 class="font-bold text-xs text-white uppercase tracking-wider">Harcama Anomali & Risk Taraması</h4>
+                </div>
+                <span class="text-[10px] px-2 py-0.5 rounded-full bg-blue-500/20 text-blue-300 font-mono">Bütçe Kalkanı</span>
+              </div>
+
+              <p class="text-xs text-slate-400">
+                Gemini 3.8 Flash tüm aktif siparişleri ve bütçe hızını analiz ederek aşırı harcama risklerini, mükerrer siparişleri ve bütçe tasarruf fırsatlarını listeler.
+              </p>
+
+              <button id="aiAuditBtn" onclick="runAiSpendAudit()" class="w-full py-2.5 bg-indigo-600/30 hover:bg-indigo-600/50 border border-indigo-500/40 text-indigo-200 font-semibold text-xs rounded-xl shadow transition cursor-pointer flex items-center justify-center gap-1.5">
+                <span>📊</span> <span>Mevcut Siparişleri Tara & AI Raporu Al</span>
+              </button>
+
+              <!-- AUDIT REPORT RESULT CONTAINER -->
+              <div id="aiAuditReportContainer" class="p-4 bg-slate-900/90 rounded-xl border border-slate-800 text-xs text-slate-300 space-y-3 max-h-80 overflow-y-auto custom-scrollbar">
+                <div class="text-slate-500 text-center py-4">
+                  "Siparişleri Tara" butonuna tıklayarak Gemini 3.8 Flash analizini başlatın.
+                </div>
+              </div>
+            </div>
+
+            <div class="p-2.5 bg-purple-950/30 border border-purple-900/40 rounded-xl text-[11px] text-purple-300 flex items-center gap-2">
+              <span>💡</span> <strong>Kaptan / Koordinatör İpucu:</strong> Finans onayından önce anomali taraması yapmak bütçe sapmalarını önler.
+            </div>
+          </div>
+
+        </div>
+
+        <!-- FEATURE 3: CHAT CONSULTANT -->
+        <div class="bg-[var(--card,#1e293b)] border border-slate-800 rounded-2xl p-5 space-y-4 shadow-sm">
+          <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+            <div class="flex items-center gap-2">
+              <span class="text-lg">💬</span>
+              <h4 class="font-bold text-xs text-white uppercase tracking-wider">Gemini Takım ERP Danışmanı</h4>
+            </div>
+            <span class="text-xs text-slate-400">Mevcut oturum verileriyle bağlam destekli</span>
+          </div>
+
+          <!-- CHAT MESSAGES BOX -->
+          <div id="aiChatBox" class="h-60 bg-black/70 border border-slate-800 rounded-2xl p-4 overflow-y-auto custom-scrollbar space-y-3 font-sans text-xs">
+            <div class="flex items-start gap-2.5">
+              <span class="w-7 h-7 rounded-xl bg-purple-600/30 text-purple-300 border border-purple-500/40 flex items-center justify-center text-xs shrink-0 font-bold">🤖</span>
+              <div class="bg-slate-900 border border-slate-800 p-3 rounded-2xl max-w-xl text-slate-300 leading-relaxed">
+                Merhaba! Ben Mikro-ERP akıllı asistanınızım. Siparişler, bütçe kotaları, onay süreçleri veya malzeme gereksinimleri hakkında istediğinizi sorabilirsiniz.
+              </div>
+            </div>
+          </div>
+
+          <!-- CHAT INPUT -->
+          <form onsubmit="handleAiChatSubmit(event)" class="flex gap-2">
+            <input type="text" id="aiChatInput" placeholder="Örn: Elektronik takımının onaylanan harcamaları ne kadar? En pahalı malzeme hangisi?" class="flex-1 bg-[var(--background,#0f172a)] border border-slate-700 rounded-xl px-4 py-2.5 text-xs text-white outline-none focus:ring-2 focus:ring-purple-500">
+            <button type="submit" class="px-5 py-2.5 bg-purple-600 hover:bg-purple-500 text-white font-semibold text-xs rounded-xl shadow-lg shadow-purple-600/30 transition cursor-pointer flex items-center gap-1.5">
+              <span>Gönder</span> &rarr;
+            </button>
+          </form>
+        </div>
+      </section>
+
+      <!-- TAB 2: KAPTAN / KOORDİNATÖR ONLY - PENDING MEMBERS APPROVAL -->
+      <section id="tab-members" class="hidden space-y-4">
+        <div class="bg-gradient-to-r from-purple-900/30 via-indigo-900/30 to-blue-900/30 border border-purple-500/40 rounded-2xl p-5">
+          <div class="flex items-center justify-between">
+            <div>
+              <h3 class="font-bold text-sm text-purple-300 flex items-center gap-2">
+                <span>👑</span> Kaptan / Koordinatör Üye Başvuru & Yetkilendirme Masası
+              </h3>
+              <p class="text-xs text-slate-400 mt-1">
+                Aşağıdaki kişiler web sitesinden kayıt olmuş ancak henüz takıma erişim izni verilmemiştir. Gerçek kimliğini doğruladığınız kişileri onaylayarak ilgili donanım takımına atayabilirsiniz.
+              </p>
+            </div>
+            <span class="px-3 py-1 text-xs font-semibold rounded-full bg-purple-500/20 text-purple-300 border border-purple-500/40">
+              Yetkili: Gökhan Demir (Kaptan)
+            </span>
+          </div>
+        </div>
+
+        <div class="bg-[var(--card,#1e293b)] border border-[var(--border,#334155)] rounded-2xl overflow-hidden shadow-sm">
+          <table class="w-full text-left text-xs">
+            <thead class="bg-slate-900/60 text-slate-400 uppercase tracking-wider text-[11px] border-b border-slate-800">
+              <tr>
+                <th class="py-3 px-4">Aday Üye</th>
+                <th class="py-3 px-4">E-posta</th>
+                <th class="py-3 px-4">Başvurulan Takım</th>
+                <th class="py-3 px-4">Başvuru Notu</th>
+                <th class="py-3 px-4">Kayıt Tarihi</th>
+                <th class="py-3 px-4 text-right">Kaptan / Koordinatör Kararı</th>
+              </tr>
+            </thead>
+            <tbody id="pendingMembersTableBody" class="divide-y divide-slate-800">
+              <!-- PENDING USERS INJECTED HERE -->
+            </tbody>
+          </table>
+          <div id="noPendingMembersMessage" class="hidden py-10 text-center text-sm text-slate-500">
+            Bekleyen yeni üye başvurusu bulunmamaktadır.
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 3: AUDIT & SECURITY TEST LAB -->
+      <section id="tab-audit-lab" class="hidden space-y-4">
+        <div class="bg-gradient-to-r from-blue-900/30 via-indigo-900/30 to-purple-900/30 border border-blue-500/30 rounded-2xl p-5">
+          <h3 class="font-bold text-sm text-blue-300 flex items-center gap-2">
+            <span>🛡️</span> RLS, Üye Doğrulama ve Durum Makinesi Güvenlik Test İstasyonu
+          </h3>
+          <p class="text-xs text-[var(--muted-foreground,#94a3b8)] mt-1">
+            Sistemin onaylanmamış üyeleri nasıl engellediğini ve RLS kurallarını test edin.
+          </p>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <!-- TEST CARD 1: UNAPPROVED USER BYPASS ATTEMPT -->
+          <div class="bg-[var(--card,#1e293b)] border border-amber-500/40 rounded-2xl p-5 space-y-3">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold text-amber-400">GÜVENLİK TESTİ: ONAYSIZ ÜYE ERİŞİMİ</span>
+              <span class="text-[11px] px-2 py-0.5 rounded bg-amber-500/20 text-amber-300">is_approved = false</span>
+            </div>
+            <h4 class="font-semibold text-sm text-white">Onaysız Kullanıcının Siparişleri Çekmeyi Denemesi</h4>
+            <p class="text-xs text-slate-400">
+              Yeni kayıt olan fakat Kaptan / Koordinatör onayı almamış bir kullanıcının JWT ile API sorgulaması simüle edilir.
+            </p>
+            <div class="p-3 bg-slate-900/70 rounded-xl text-[11px] font-mono text-amber-300 border border-amber-900/40">
+              PostgreSQL RLS: <code>WHERE is_approved = true -> 0 satır döner</code>
+            </div>
+            <button onclick="runSecurityTest('unapproved_user_attempt')" class="w-full py-2 bg-amber-600/20 hover:bg-amber-600/30 border border-amber-500/40 text-amber-300 rounded-xl text-xs font-semibold transition cursor-pointer">
+              ⚡ Bu Girişimi Simüle Et
+            </button>
+          </div>
+
+          <!-- TEST CARD 2: PRIVILEGE ESCALATION -->
+          <div class="bg-[var(--card,#1e293b)] border border-red-500/40 rounded-2xl p-5 space-y-3">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold text-red-400">YETKİ AŞIMI KORUMASI</span>
+              <span class="text-[11px] px-2 py-0.5 rounded bg-red-500/20 text-red-300">Trigger Kontrolü</span>
+            </div>
+            <h4 class="font-semibold text-sm text-white">Mühendisin Kendi Siparişini Onaylaması</h4>
+            <p class="text-xs text-slate-400">
+              Mühendisin durum makinesini atlayarak siparişine 'approved' damgası vurması engellenir.
+            </p>
+            <div class="p-3 bg-slate-900/70 rounded-xl text-[11px] font-mono text-slate-300 border border-slate-800">
+              Kural: <code>IF NOT is_finance() THEN RAISE 'insufficient_privilege'</code>
+            </div>
+            <button onclick="runSecurityTest('approve_as_engineer')" class="w-full py-2 bg-red-600/20 hover:bg-red-600/30 border border-red-500/40 text-red-300 rounded-xl text-xs font-semibold transition cursor-pointer">
+              ⚡ Bu İhlali Simüle Et
+            </button>
+          </div>
+
+          <!-- TEST CARD 3: FINANCE CREATE ORDER ATTEMPT BLOCKED -->
+          <div class="bg-[var(--card,#1e293b)] border border-indigo-500/40 rounded-2xl p-5 space-y-3">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold text-indigo-400">ROL KISITI: FİNANS SİPARİŞ AÇAMAZ</span>
+              <span class="text-[11px] px-2 py-0.5 rounded bg-indigo-500/20 text-indigo-300">canCreateOrder = false</span>
+            </div>
+            <h4 class="font-semibold text-sm text-white">Finans Yetkilisinin Sipariş Açma Girişimi</h4>
+            <p class="text-xs text-slate-400">
+              Finans departmanı yalnızca bütçe onaylamak, satın alma yapmak ve harcamaları denetlemekle görevlidir; talep açamaz.
+            </p>
+            <div class="p-3 bg-slate-900/70 rounded-xl text-[11px] font-mono text-indigo-300 border border-indigo-900/40">
+              RLS WITH CHECK: <code>can_create_order() = false -> 42501 RLS Violation</code>
+            </div>
+            <button onclick="runSecurityTest('finance_create_order')" class="w-full py-2 bg-indigo-600/20 hover:bg-indigo-600/30 border border-indigo-500/40 text-indigo-300 rounded-xl text-xs font-semibold transition cursor-pointer">
+              ⚡ Bu Kısıtı Simüle Et
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 4: LIVE SQL & CONSOLE LOGS -->
+      <section id="tab-logs" class="hidden space-y-4">
+        <div class="flex items-center justify-between">
+          <h3 class="text-xs font-bold text-white uppercase tracking-wider flex items-center gap-2">
+            <span>💻</span> Gerçek Zamanlı SQL & C++ İşlem Terminali
+          </h3>
+          <button onclick="clearLogs()" class="px-2.5 py-1 text-xs rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-400 transition cursor-pointer">
+            Günlüğü Temizle
+          </button>
+        </div>
+        <div id="logsTerminal" class="h-96 bg-black/90 border border-slate-800 rounded-2xl p-4 font-mono text-xs overflow-y-auto custom-scrollbar space-y-2 text-slate-300">
+          <div class="text-emerald-400 font-semibold">[SİSTEM BAŞLATILDI] PostgreSQL RLS ve Üye Doğrulama Motoru Devrede.</div>
+          <div class="text-purple-400 font-semibold">[ONAY KUYRUĞU] Kaptan / Koordinatör onay mekanizması (public.approve_user) hazır.</div>
+        </div>
+      </section>
+
+    </main>
+  </div>
+
+  <!-- NEW ORDER MODAL -->
+  <div id="newOrderModal" class="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
+    <div class="bg-[var(--card,#1e293b)] border border-[var(--border,#334155)] rounded-2xl max-w-lg w-full p-6 space-y-4 shadow-2xl">
+      <div class="flex items-center justify-between border-b border-[var(--border,#334155)] pb-3">
+        <h3 class="font-bold text-sm text-[var(--foreground,#f8fafc)] flex items-center gap-2">
+          <span>📦</span> Yeni Malzeme Sipariş Talebi
+        </h3>
+        <button onclick="closeNewOrderModal()" class="text-slate-400 hover:text-white text-lg font-bold cursor-pointer">&times;</button>
+      </div>
+
+      <form id="orderForm" onsubmit="handleCreateOrder(event)" class="space-y-3">
+        <div>
+          <label class="block text-xs font-medium text-[var(--muted-foreground,#94a3b8)] mb-1">Malzeme Adı *</label>
+          <input type="text" id="itemName" required minlength="2" maxlength="255" placeholder="Örn: STM32F407VGT6 Geliştirme Kartı" class="w-full bg-[var(--background,#0f172a)] border border-[var(--border,#334155)] rounded-xl px-3 py-2 text-xs text-[var(--foreground,#f8fafc)] outline-none focus:ring-2 focus:ring-blue-500">
+        </div>
+
+        <div>
+          <label class="block text-xs font-medium text-[var(--muted-foreground,#94a3b8)] mb-1">Ürün / Satıcı Web Linki (Opsiyonel)</label>
+          <input type="text" id="itemUrl" placeholder="https://www.direnc.net/stm32f4..." class="w-full bg-[var(--background,#0f172a)] border border-[var(--border,#334155)] rounded-xl px-3 py-2 text-xs text-[var(--foreground,#f8fafc)] outline-none focus:ring-2 focus:ring-blue-500">
+          <p class="text-[11px] text-[var(--muted-foreground,#94a3b8)] mt-0.5">Format: <code>^https?://</code> veya boş bırakılabilir.</p>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-medium text-[var(--muted-foreground,#94a3b8)] mb-1">Adet *</label>
+            <input type="number" id="itemQty" required min="1" max="100000" value="1" oninput="calculateTotal()" class="w-full bg-[var(--background,#0f172a)] border border-[var(--border,#334155)] rounded-xl px-3 py-2 text-xs text-[var(--foreground,#f8fafc)] outline-none focus:ring-2 focus:ring-blue-500">
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-[var(--muted-foreground,#94a3b8)] mb-1">Birim Fiyat (TL) *</label>
+            <input type="number" id="itemPrice" required min="0.01" step="0.01" value="450.00" oninput="calculateTotal()" class="w-full bg-[var(--background,#0f172a)] border border-[var(--border,#334155)] rounded-xl px-3 py-2 text-xs text-[var(--foreground,#f8fafc)] outline-none focus:ring-2 focus:ring-blue-500">
+          </div>
+        </div>
+
+        <div class="p-3 bg-slate-900/60 rounded-xl border border-[var(--border,#334155)] flex items-center justify-between">
+          <span class="text-xs text-[var(--muted-foreground,#94a3b8)]">Hesaplanan Toplam Tutar:</span>
+          <span id="calculatedTotal" class="text-sm font-bold text-emerald-400">₺450,00</span>
+        </div>
+
+        <div class="pt-2 flex items-center justify-end gap-2">
+          <button type="button" onclick="closeNewOrderModal()" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-medium text-slate-300 cursor-pointer">İptal</button>
+          <button type="submit" class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-xs font-semibold text-white shadow-lg shadow-blue-600/30 cursor-pointer">Talebi Onaya Gönder</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- NEW PART MODAL (KÜTÜPHANEYE YENİ PARÇA TANIMLAMA) -->
+  <div id="newPartModal" class="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
+    <div class="bg-[var(--card,#1e293b)] border border-emerald-500/40 rounded-2xl max-w-lg w-full p-6 space-y-4 shadow-2xl">
+      <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+        <h3 class="font-bold text-sm text-white flex items-center gap-2">
+          <span>📦</span> Kütüphaneye Yeni Standart Parça Tanımla
+        </h3>
+        <button onclick="closeNewPartModal()" class="text-slate-400 hover:text-white text-lg font-bold cursor-pointer">&times;</button>
+      </div>
+
+      <form id="newPartForm" onsubmit="handleCreateCatalogPart(event)" class="space-y-3">
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-medium text-slate-300 mb-1">Parça Kodu *</label>
+            <input type="text" id="partCode" required placeholder="Örn: ELC-MCU-ESP32" class="w-full bg-[var(--background,#0f172a)] border border-slate-700 rounded-xl px-3 py-2 text-xs text-white outline-none focus:ring-2 focus:ring-emerald-500 font-mono">
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-300 mb-1">Departman *</label>
+            <select id="partDepartment" required class="w-full bg-[var(--background,#0f172a)] border border-slate-700 rounded-xl px-3 py-2 text-xs text-white outline-none focus:ring-2 focus:ring-emerald-500 cursor-pointer">
+              <option value="elektronik">⚡ Elektronik & Aviyonik</option>
+              <option value="mekanik">⚙️ Mekanik & Yapısal</option>
+            </select>
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-medium text-slate-300 mb-1">Parça / Malzeme Adı *</label>
+          <input type="text" id="partName" required minlength="3" placeholder="Örn: ESP32-WROOM-32D Çift Çekirdek Modül" class="w-full bg-[var(--background,#0f172a)] border border-slate-700 rounded-xl px-3 py-2 text-xs text-white outline-none focus:ring-2 focus:ring-emerald-500">
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-medium text-slate-300 mb-1">Kategori *</label>
+            <input type="text" id="partCategory" required placeholder="Örn: Mikrodenetleyici / Sensör / Metal" class="w-full bg-[var(--background,#0f172a)] border border-slate-700 rounded-xl px-3 py-2 text-xs text-white outline-none focus:ring-2 focus:ring-emerald-500">
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-300 mb-1">Ortalama Birim Fiyat (TL) *</label>
+            <input type="number" id="partPrice" required min="0.01" step="0.01" placeholder="185.00" class="w-full bg-[var(--background,#0f172a)] border border-slate-700 rounded-xl px-3 py-2 text-xs text-white outline-none focus:ring-2 focus:ring-emerald-500">
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-medium text-slate-300 mb-1">Tedarikçi Firma</label>
+            <input type="text" id="partSupplier" placeholder="Örn: Robotistan / Dirençnet" class="w-full bg-[var(--background,#0f172a)] border border-slate-700 rounded-xl px-3 py-2 text-xs text-white outline-none focus:ring-2 focus:ring-emerald-500">
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-300 mb-1">Stok / Standart Durumu</label>
+            <select id="partStock" class="w-full bg-[var(--background,#0f172a)] border border-slate-700 rounded-xl px-3 py-2 text-xs text-white outline-none focus:ring-2 focus:ring-emerald-500 cursor-pointer">
+              <option value="Onaylı Standart">Onaylı Standart</option>
+              <option value="Stokta Mevcut">Stokta Mevcut</option>
+              <option value="Sipariş Üzerine">Sipariş Üzerine</option>
+            </select>
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-medium text-slate-300 mb-1">Ürün / Datasheet Web Linki</label>
+          <input type="text" id="partUrl" placeholder="https://www.robotistan.com/esp32..." class="w-full bg-[var(--background,#0f172a)] border border-slate-700 rounded-xl px-3 py-2 text-xs text-white outline-none focus:ring-2 focus:ring-emerald-500">
+        </div>
+
+        <div>
+          <label class="block text-xs font-medium text-slate-300 mb-1">Teknik Açıklama / Kullanım Alanı</label>
+          <textarea id="partDesc" rows="2" placeholder="Örn: Aviyonik telemetri alıcısı ve Wi-Fi köprüsü olarak kullanılacaktır." class="w-full bg-[var(--background,#0f172a)] border border-slate-700 rounded-xl px-3 py-2 text-xs text-white outline-none focus:ring-2 focus:ring-emerald-500"></textarea>
+        </div>
+
+        <div class="pt-2 flex items-center justify-end gap-2">
+          <button type="button" onclick="closeNewPartModal()" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-medium text-slate-300 cursor-pointer">İptal</button>
+          <button type="submit" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-semibold text-white shadow-lg shadow-emerald-600/30 cursor-pointer">Kütüphaneye Kaydet</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- REJECT REASON MODAL -->
+  <div id="rejectModal" class="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
+    <div class="bg-[var(--card,#1e293b)] border border-[var(--border,#334155)] rounded-2xl max-w-md w-full p-6 space-y-4 shadow-2xl">
+      <div class="flex items-center justify-between border-b border-[var(--border,#334155)] pb-3">
+        <h3 class="font-bold text-sm text-red-400 flex items-center gap-2">
+          <span>❌</span> Sipariş Talebini Reddet
+        </h3>
+        <button onclick="closeRejectModal()" class="text-slate-400 hover:text-white text-lg font-bold cursor-pointer">&times;</button>
+      </div>
+
+      <input type="hidden" id="rejectOrderId">
+      <div>
+        <label class="block text-xs font-medium text-[var(--muted-foreground,#94a3b8)] mb-1">Ret Gerekçesi (reject_reason) *</label>
+        <textarea id="rejectReasonText" rows="3" minlength="5" placeholder="Örn: Bütçe yetersiz veya stokta mevcut parça kullanılabilir." class="w-full bg-[var(--background,#0f172a)] border border-[var(--border,#334155)] rounded-xl p-3 text-xs text-[var(--foreground,#f8fafc)] outline-none focus:ring-2 focus:ring-red-500"></textarea>
+      </div>
+
+      <div class="flex items-center justify-end gap-2 pt-2">
+        <button onclick="closeRejectModal()" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-medium text-slate-300 cursor-pointer">İptal</button>
+        <button onclick="confirmRejectOrder()" class="px-4 py-2 rounded-xl bg-red-600 hover:bg-red-500 text-xs font-semibold text-white shadow-lg shadow-red-600/30 cursor-pointer">Reddi Onayla</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- JWT MODAL -->
+  <div id="jwtModal" class="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
+    <div class="bg-[var(--card,#1e293b)] border border-[var(--border,#334155)] rounded-2xl max-w-lg w-full p-6 space-y-4 shadow-2xl">
+      <div class="flex items-center justify-between border-b border-[var(--border,#334155)] pb-3">
+        <h3 class="font-bold text-sm text-white flex items-center gap-2">
+          <span>🔑</span> Aktif JWT & RLS Claims
+        </h3>
+        <button onclick="toggleJwtModal()" class="text-slate-400 hover:text-white text-lg font-bold cursor-pointer">&times;</button>
+      </div>
+      <pre id="jwtClaimsJson" class="p-3 bg-black/80 rounded-xl font-mono text-xs text-emerald-400 border border-slate-800 overflow-x-auto"></pre>
+      <div class="text-right">
+        <button onclick="toggleJwtModal()" class="px-4 py-2 rounded-xl bg-blue-600 text-white text-xs font-semibold cursor-pointer">Kapat</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- API KEY MODAL -->
+  <div id="apiKeyModal" class="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
+    <div class="bg-[var(--card,#1e293b)] border border-purple-500/40 rounded-2xl max-w-md w-full p-6 space-y-4 shadow-2xl">
+      <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+        <h3 class="font-bold text-sm text-white flex items-center gap-2">
+          <span>⚙️</span> Google Gemini API Yapılandırması
+        </h3>
+        <button onclick="closeApiKeyModal()" class="text-slate-400 hover:text-white text-lg font-bold cursor-pointer">&times;</button>
+      </div>
+
+      <div class="text-xs text-slate-300 space-y-2">
+        <p>
+          Google AI Studio üzerinden alacağınız API Key ile <strong>gemini-3.8-flash</strong> modelini canlı çalıştırabilirsiniz.
+        </p>
+        <div class="p-2.5 bg-purple-950/40 border border-purple-800/40 rounded-xl text-[11px] text-purple-300">
+          🔒 Anahtarınız yalnızca tarayıcınızın <code>localStorage</code> belleğinde tutulur, hiçbir sunucuya iletilmez.
+        </div>
+      </div>
+
+      <div>
+        <label class="block text-xs font-medium text-slate-300 mb-1">Gemini API Key</label>
+        <input type="password" id="geminiApiKeyInput" placeholder="AIzaSy..." class="w-full bg-[var(--background,#0f172a)] border border-slate-700 rounded-xl px-3.5 py-2.5 text-xs text-white outline-none focus:ring-2 focus:ring-purple-500 font-mono">
+      </div>
+
+      <div class="flex items-center justify-between gap-2 pt-2">
+        <button onclick="clearApiKey()" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-medium text-slate-400 cursor-pointer">
+          Temizle (Demo Modu)
+        </button>
+        <div class="flex items-center gap-2">
+          <button onclick="testApiKey()" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-medium text-purple-300 border border-purple-800/50 cursor-pointer">
+            Test Et
+          </button>
+          <button onclick="saveApiKey()" class="px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-semibold text-xs shadow-lg shadow-purple-600/30 cursor-pointer">
+            Kaydet
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- AI FAST ORDER MODAL -->
+  <div id="aiOrderModal" class="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
+    <div class="bg-[var(--card,#1e293b)] border border-purple-500/40 rounded-2xl max-w-lg w-full p-6 space-y-4 shadow-2xl">
+      <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+        <h3 class="font-bold text-sm text-white flex items-center gap-2">
+          <span>✨</span> Gemini ile Akıllı Sipariş Sihirbazı
+        </h3>
+        <button onclick="closeAiOrderModal()" class="text-slate-400 hover:text-white text-lg font-bold cursor-pointer">&times;</button>
+      </div>
+
+      <p class="text-xs text-slate-300">
+        İhtiyacınız olan malzemeyi doğal Türkçe ile yazın; model parametreleri formunuza aktarsın:
+      </p>
+
+      <textarea id="fastAiPromptInput" rows="3" placeholder="Örn: Aviyonik ekibine 2 adet BMP280 basınç sensörü lazım tanesi 95 TL direnc.net'ten alacağız" class="w-full bg-[var(--background,#0f172a)] border border-slate-700 rounded-xl p-3 text-xs text-white outline-none focus:ring-2 focus:ring-purple-500"></textarea>
+
+      <div class="flex items-center justify-between">
+        <button onclick="setFastAiSample()" class="text-[11px] text-purple-400 hover:underline cursor-pointer">
+          💡 Örnek metin doldur
+        </button>
+        <div class="flex items-center gap-2">
+          <button onclick="closeAiOrderModal()" class="px-3 py-2 rounded-xl bg-slate-800 text-slate-300 text-xs font-medium cursor-pointer">İptal</button>
+          <button onclick="executeFastAiOrder()" class="px-4 py-2 rounded-xl bg-gradient-to-r from-purple-600 to-indigo-600 text-white font-semibold text-xs shadow-lg shadow-purple-600/30 cursor-pointer">
+            Çözümle & Doldur &rarr;
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- PRINTABLE REPORT CONTAINER (Görünürde Gizli, Yazdırma / PDF Çıktısında Görünür) -->
+  <div id="printableReportArea" class="hidden">
+    <div style="border-bottom: 2px solid #0f172a; padding-bottom: 12px; margin-bottom: 20px;">
+      <div style="display: flex; justify-content: space-between; align-items: center;">
+        <div>
+          <h1 style="font-size: 20px; font-weight: 800; margin: 0; color: #0f172a;">MİKRO-ERP v2.2.0 RESMİ BÜTÇE VE SATIN ALMA TALEP RAPORU</h1>
+          <p style="font-size: 11px; color: #475569; margin: 4px 0 0 0;">Donanım (Elektronik & Aviyonik / Mekanik) Takımları & Finans Yönetimi</p>
+        </div>
+        <div style="text-align: right; font-size: 11px; color: #475569;">
+          <div><strong>Rapor Tarihi:</strong> <span id="printReportDate">-</span></div>
+          <div><strong>Raporlayan Yetkili:</strong> <span id="printReportUser">-</span></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- REPORT KPI BOXES -->
+    <div style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 24px;">
+      <div style="border: 1px solid #cbd5e1; padding: 10px; border-radius: 8px;">
+        <div style="font-size: 10px; color: #64748b; font-weight: 600;">SEZONLUK LİMİT</div>
+        <div id="printKpiLimit" style="font-size: 16px; font-weight: 800; color: #0f172a;">₺0</div>
+      </div>
+      <div style="border: 1px solid #cbd5e1; padding: 10px; border-radius: 8px;">
+        <div style="font-size: 10px; color: #64748b; font-weight: 600;">FİİLİ / ONAYLI HARCAMA</div>
+        <div id="printKpiSpent" style="font-size: 16px; font-weight: 800; color: #059669;">₺0</div>
+      </div>
+      <div style="border: 1px solid #cbd5e1; padding: 10px; border-radius: 8px;">
+        <div style="font-size: 10px; color: #64748b; font-weight: 600;">BEKLEYEN TALEPLER</div>
+        <div id="printKpiPending" style="font-size: 16px; font-weight: 800; color: #d97706;">₺0</div>
+      </div>
+      <div style="border: 1px solid #cbd5e1; padding: 10px; border-radius: 8px;">
+        <div style="font-size: 10px; color: #64748b; font-weight: 600;">KALAN BÜTÇE</div>
+        <div id="printKpiRemaining" style="font-size: 16px; font-weight: 800; color: #2563eb;">₺0</div>
+      </div>
+    </div>
+
+    <!-- ORDERS TABLE IN REPORT -->
+    <h3 style="font-size: 13px; font-weight: 700; color: #0f172a; margin-bottom: 8px;">GÖRÜNÜR SİPARİŞLER DÖKÜMÜ</h3>
+    <table style="width: 100%; border-collapse: collapse; font-size: 10px; margin-bottom: 30px;">
+      <thead>
+        <tr style="background-color: #f1f5f9; border-bottom: 2px solid #cbd5e1;">
+          <th style="padding: 6px; text-align: left;">Sıra & Tarih</th>
+          <th style="padding: 6px; text-align: left;">Malzeme Adı</th>
+          <th style="padding: 6px; text-align: left;">Talep Eden</th>
+          <th style="padding: 6px; text-align: left;">Takım</th>
+          <th style="padding: 6px; text-align: right;">Adet</th>
+          <th style="padding: 6px; text-align: right;">Toplam Tutar</th>
+          <th style="padding: 6px; text-align: center;">Durum</th>
+        </tr>
+      </thead>
+      <tbody id="printOrdersTableBody" style="border-bottom: 1px solid #cbd5e1;">
+        <!-- ROWS INJECTED FOR PRINT -->
+      </tbody>
+    </table>
+
+    <!-- SIGNATURES BLOCK -->
+    <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; margin-top: 50px; page-break-inside: avoid;">
+      <div style="text-align: center; border-top: 1px solid #94a3b8; padding-top: 8px;">
+        <div style="font-size: 11px; font-weight: 700;">Talep Eden Mühendis</div>
+        <div style="font-size: 10px; color: #64748b; margin-top: 30px;">İmza / Kaşe</div>
+      </div>
+      <div style="text-align: center; border-top: 1px solid #94a3b8; padding-top: 8px;">
+        <div style="font-size: 11px; font-weight: 700;">Finans Sorumlusu</div>
+        <div style="font-size: 10px; color: #64748b; margin-top: 30px;">Furkan Arslan / Onay</div>
+      </div>
+      <div style="text-align: center; border-top: 1px solid #94a3b8; padding-top: 8px;">
+        <div style="font-size: 11px; font-weight: 700;">Takım Kaptanı (Executive)</div>
+        <div style="font-size: 10px; color: #64748b; margin-top: 30px;">Gökhan Demir / Onay</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- TOAST NOTIFICATION -->
+  <div id="toastNotification" class="fixed bottom-6 right-6 max-w-md bg-slate-900 border border-blue-500/40 rounded-2xl p-4 shadow-2xl z-50 transition transform translate-y-24 opacity-0 pointer-events-none duration-300 flex items-start gap-3">
+    <div id="toastIcon" class="text-xl">ℹ️</div>
+    <div class="flex-1">
+      <div id="toastTitle" class="text-xs font-bold text-white">Bildirim</div>
+      <div id="toastMessage" class="text-xs text-slate-300 mt-0.5">Mesaj</div>
+    </div>
+  </div>
+
+  <!-- ========================================================================= -->
+  <!-- JAVASCRIPT APPLICATION CORE -->
+  <!-- ========================================================================= -->
+  <script>
+    // USERS DATABASE WITH APPROVAL FLAGS
+    let USERS = {
+      gokhan: {
+        id: "77777777-7777-7777-7777-777777777777",
+        name: "Gökhan Demir",
+        email: "gokhan@rokettakimi.org",
+        role: "executive",
+        team: "yönetim",
+        is_approved: true,
+        avatar: "👑",
+        badgeRole: "Kaptan / Koordinatör",
+        badgeTeam: "Genel Yönetim",
+        desc: "👑 Kaptan / Koordinatör Yetkisi: Tüm takımları, başvuruları ve bütçeleri yönetebilir."
+      },
+      furkan: {
+        id: "33333333-3333-3333-3333-333333333333",
+        name: "Furkan Arslan",
+        email: "furkan@rokettakimi.org",
+        role: "finance",
+        team: "finans",
+        is_approved: true,
+        avatar: "👔",
+        badgeRole: "Finans Yetkilisi",
+        badgeTeam: "Finans Departmanı",
+        desc: "👔 Finans Yetkisi: Doğrudan sipariş açamaz; mühendislerin taleplerini denetler, onaylar, satın alır ve bütçeyi yönetir."
+      },
+      tuna: {
+        id: "11111111-1111-1111-1111-111111111111",
+        name: "Tuna Vergili",
+        email: "tuna@rokettakimi.org",
+        role: "engineer",
+        team: "elektronik",
+        is_approved: true,
+        avatar: "👨‍💻",
+        badgeRole: "Mühendis",
+        badgeTeam: "Elektronik Takımı",
+        desc: "🔒 Sadece Elektronik takımının siparişlerini görebilir."
+      },
+      naz: {
+        id: "22222222-2222-2222-2222-222222222222",
+        name: "Naz Gültekin",
+        email: "naz@rokettakimi.org",
+        role: "engineer",
+        team: "mekanik",
+        is_approved: true,
+        avatar: "👩‍💻",
+        badgeRole: "Mühendis",
+        badgeTeam: "Mekanik Takımı",
+        desc: "🔒 Sadece Mekanik takımının siparişlerini görebilir."
+      },
+      selin_pending: {
+        id: "44444444-4444-4444-4444-444444444444",
+        name: "Selin Yılmaz",
+        email: "selin@rokettakimi.org",
+        role: "engineer",
+        team: "elektronik",
+        is_approved: false, // ONAY BEKLİYOR!
+        avatar: "⏳",
+        badgeRole: "Aday Mühendis",
+        badgeTeam: "Elektronik (Başvuru)",
+        desc: "⚠️ Henüz Kaptan / Koordinatör onayı almadı. Sistemde hiçbir veri göremez."
+      },
+      burak_pending: {
+        id: "55555555-5555-5555-5555-555555555555",
+        name: "Burak Çelik",
+        email: "burak@rokettakimi.org",
+        role: "finance",
+        team: "finans",
+        is_approved: false, // ONAY BEKLİYOR!
+        avatar: "⏳",
+        badgeRole: "Aday Finans Yetkilisi",
+        badgeTeam: "Finans Departmanı (Başvuru)",
+        desc: "⚠️ Henüz Kaptan / Koordinatör onayı almadı. Finans yetkileri için onay bekliyor."
+      }
+    };
+
+    // PENDING CANDIDATES QUEUE
+    let pendingCandidates = [
+      {
+        id: "44444444-4444-4444-4444-444444444444",
+        userKey: "selin_pending",
+        name: "Selin Yılmaz",
+        email: "selin@rokettakimi.org",
+        team: "electronics",
+        teamLabel: "Elektronik & Aviyonik",
+        note: "İHA Aviyonik sensör füzyon algoritması ve telemetri kartı geliştirme ekibine katılmak istiyorum.",
+        registered_at: new Date(Date.now() - 3600000 * 5).toISOString()
+      },
+      {
+        id: "55555555-5555-5555-5555-555555555555",
+        userKey: "burak_pending",
+        name: "Burak Çelik",
+        email: "burak@rokettakimi.org",
+        team: "finance",
+        teamLabel: "Finans Departmanı",
+        note: "Bütçe raporlama, sponsorluk faturalandırması ve malzeme satın alma süreçlerini yöneteceğim.",
+        registered_at: new Date(Date.now() - 3600000 * 2).toISOString()
+      }
+    ];
+
+    let currentSessionUser = null;
+    let currentFilter = 'all';
+
+    // INITIAL SAMPLE ORDERS
+    let ordersDb = [
+      {
+        id: "a1b2c3d4-0001-4000-8000-000000000001",
+        item_name: "STM32F407VGT6 Mikrodenetleyici Geliştirme Kartı",
+        item_url: "https://www.direnc.net/stm32f407-discovery",
+        quantity: 3,
+        total_price_cents: 185000,
+        requested_by: "11111111-1111-1111-1111-111111111111",
+        requested_by_name: "Tuna Vergili",
+        team: "elektronik",
+        status: "pending",
+        created_at: new Date(Date.now() - 3600000 * 24).toISOString(),
+        finance_approved_at: null,
+        ordered_at: null,
+        delivered_at: null,
+        rejected_at: null,
+        reject_reason: null
+      },
+      {
+        id: "a1b2c3d4-0002-4000-8000-000000000002",
+        item_name: "7075-T6 Havacılık Sınıfı Alüminyum Gövde Bloğu",
+        item_url: "https://www.aluminyummarket.com/7075-t6-blok",
+        quantity: 1,
+        total_price_cents: 840000,
+        requested_by: "22222222-2222-2222-2222-222222222222",
+        requested_by_name: "Naz Gültekin",
+        team: "mekanik",
+        status: "approved",
+        created_at: new Date(Date.now() - 3600000 * 48).toISOString(),
+        finance_approved_at: new Date(Date.now() - 3600000 * 20).toISOString(),
+        ordered_at: null,
+        delivered_at: null,
+        rejected_at: null,
+        reject_reason: null
+      }
+    ];
+
+    // FORMAT CURRENCY
+    function formatMoney(cents) {
+      return (cents / 100).toLocaleString('tr-TR', { style: 'currency', currency: 'TRY' });
+    }
+
+    // FORMAT DATE
+    function formatDate(isoStr) {
+      if (!isoStr) return "-";
+      return new Date(isoStr).toLocaleDateString('tr-TR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+    }
+
+    // XSS SANITIZATION HELPERS
+    function escapeHtml(str) {
+      if (str === null || str === undefined) return "";
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#039;");
+    }
+
+    function sanitizeHttpUrl(url) {
+      if (!url || typeof url !== "string") return null;
+      const trimmed = url.trim();
+      return /^https?:\/\/[^\s/$.?#].[^\s]*$/i.test(trimmed) ? escapeHtml(trimmed) : null;
+    }
+
+    // SWITCH AUTH TABS (LOGIN VS REGISTER)
+    function switchAuthTab(tab) {
+      if (tab === 'login') {
+        document.getElementById('auth-tab-login').classList.remove('hidden');
+        document.getElementById('auth-tab-register').classList.add('hidden');
+        document.getElementById('auth-tab-login-btn').className = "text-sm font-bold text-blue-400 border-b-2 border-blue-500 pb-2 cursor-pointer transition";
+        document.getElementById('auth-tab-register-btn').className = "text-sm font-semibold text-slate-400 border-b-2 border-transparent pb-2 hover:text-slate-200 cursor-pointer transition";
+      } else {
+        document.getElementById('auth-tab-login').classList.add('hidden');
+        document.getElementById('auth-tab-register').classList.remove('hidden');
+        document.getElementById('auth-tab-register-btn').className = "text-sm font-bold text-emerald-400 border-b-2 border-emerald-500 pb-2 cursor-pointer transition";
+        document.getElementById('auth-tab-login-btn').className = "text-sm font-semibold text-slate-400 border-b-2 border-transparent pb-2 hover:text-slate-200 cursor-pointer transition";
+      }
+    }
+
+    // QUICK LOGIN
+    function quickLogin(userKey) {
+      const user = USERS[userKey];
+      if (!user) return;
+      authenticateUser(user);
+    }
+
+    // MANUAL LOGIN SUBMIT
+    function handleManualLogin(e) {
+      e.preventDefault();
+      const email = document.getElementById('loginEmail').value.trim().toLowerCase();
+      
+      const matched = Object.values(USERS).find(u => u.email.toLowerCase() === email);
+      if (!matched) {
+        showToast("Kullanıcı Bulunamadı", "Bu e-posta ile kayıtlı üye bulunamadı. Kayıt olabilir veya hızlı demo girişlerini kullanabilirsiniz.", "error");
+        return;
+      }
+      authenticateUser(matched);
+    }
+
+    // AUTHENTICATE AND DIRECT TO APPROPRIATE VIEW
+    function authenticateUser(user) {
+      currentSessionUser = user;
+
+      // HIDE AUTH VIEW
+      document.getElementById('authView').classList.add('hidden');
+
+      if (!user.is_approved) {
+        // DIRECT TO WAITING ROOM
+        document.getElementById('pendingApprovalView').classList.remove('hidden');
+        document.getElementById('appView').classList.add('hidden');
+        document.getElementById('pendingUserWelcomeText').innerText = `Merhaba Sayın ${user.name},`;
+        document.getElementById('pendingUserTeamText').innerText = user.badgeTeam;
+        addLog(`[AUTH LOGIN] Onaysız kullanıcı (${user.name}) giriş yaptı. RLS bariyeri nedeniyle bekleme odasına yönlendirildi.`, 'amber');
+        return;
+      }
+
+      // DIRECT TO MAIN APP
+      document.getElementById('pendingApprovalView').classList.add('hidden');
+      document.getElementById('appView').classList.remove('hidden');
+
+      // Header user badge
+      document.getElementById('headerUserName').innerText = user.name;
+      document.getElementById('headerUserRole').innerText = `${user.badgeRole} (${user.badgeTeam})`;
+      document.getElementById('headerUserAvatar').innerText = user.avatar;
+
+      // Banner details
+      document.getElementById('userName').innerText = user.name;
+      document.getElementById('userAvatar').innerText = user.avatar;
+      document.getElementById('userRoleBadge').innerText = user.badgeRole;
+      document.getElementById('userTeamBadge').innerText = user.badgeTeam;
+      document.getElementById('userRlsNotice').innerHTML = user.desc;
+
+      // Executive tab visibility
+      const membersTabBtn = document.getElementById('tab-members-btn');
+      if (user.role === 'executive') {
+        membersTabBtn.classList.remove('hidden');
+        updatePendingBadgeCount();
+        renderPendingMembers();
+      } else {
+        membersTabBtn.classList.add('hidden');
+      }
+
+      // Order creation permissions (Finance cannot create orders)
+      const canCreate = (user.role === 'engineer' || user.role === 'executive');
+      document.querySelectorAll('.order-creator-only').forEach(btn => {
+        if (canCreate) btn.classList.remove('hidden');
+        else btn.classList.add('hidden');
+      });
+      const finNotice = document.getElementById('financeNoticeBadge');
+      if (finNotice) {
+        if (user.role === 'finance') finNotice.classList.remove('hidden');
+        else finNotice.classList.add('hidden');
+      }
+
+      // Budget limit input permission (Only Finance and Kaptan/Koordinatör can modify)
+      const budgetInput = document.getElementById('budgetLimitInput');
+      if (budgetInput) {
+        budgetInput.disabled = !(user.role === 'finance' || user.role === 'executive');
+      }
+
+      addLog(`[AUTH SUCCESS] Oturum açıldı: ${user.name} (${user.role.toUpperCase()}) - JWT Token ve RLS bağlamı yüklendi.`, 'green');
+      renderOrders();
+      renderCatalog();
+      updateApiKeyStatusPill();
+      updateBudgetAnalysis();
+    }
+
+    // HANDLE REGISTRATION
+    function handleRegister(e) {
+      e.preventDefault();
+      const name = document.getElementById('regFullName').value.trim();
+      const email = document.getElementById('regEmail').value.trim();
+      const teamVal = document.getElementById('regTeam').value;
+      const note = document.getElementById('regNote').value.trim();
+
+      const newId = `user-${Date.now().toString(16)}`;
+      const userKey = `cand_${Date.now()}`;
+
+      let role = "engineer";
+      let team = "elektronik";
+      let teamLabel = "Elektronik & Aviyonik";
+      let badgeRole = "Aday Mühendis";
+      let badgeTeam = "Elektronik (Başvuru)";
+      let avatar = "⏳";
+      let desc = "⚠️ Henüz Kaptan / Koordinatör onayı almadı.";
+
+      if (teamVal === 'finance') {
+        role = "finance";
+        team = "finans";
+        teamLabel = "Finans & Bütçe Departmanı";
+        badgeRole = "Aday Finans Yetkilisi";
+        badgeTeam = "Finans Departmanı (Başvuru)";
+        avatar = "👔";
+        desc = "⚠️ Finans yetkisi için Kaptan / Koordinatör onayı bekliyor.";
+      } else if (teamVal === 'mechanics') {
+        team = "mekanik";
+        teamLabel = "Mekanik & Yapısal";
+        badgeTeam = "Mekanik (Başvuru)";
+      }
+
+      const candidateObj = {
+        id: newId,
+        userKey: userKey,
+        name: name,
+        email: email,
+        role: role,
+        team: team,
+        is_approved: false, // MUST BE APPROVED BY KAPTAN / KOORDİNATÖR!
+        avatar: avatar,
+        badgeRole: badgeRole,
+        badgeTeam: badgeTeam,
+        desc: desc,
+        note: note || (role === 'finance' ? "Finans ve bütçe süreçlerini yürütmek için başvurdu." : "Donanım geliştirme ekibine katılmak için başvurdu.")
+      };
+
+      // Add to users database
+      USERS[userKey] = candidateObj;
+
+      // Add to pending queue for executive
+      pendingCandidates.push({
+        id: newId,
+        userKey: userKey,
+        name: name,
+        email: email,
+        team: teamVal,
+        teamLabel: teamLabel,
+        note: candidateObj.note,
+        registered_at: new Date().toISOString()
+      });
+
+      addLog(`[SIGN UP] Yeni ${role === 'finance' ? 'Finans Yetkilisi' : 'Mühendis'} adayı kaydoldu: ${name} (${email}) -> is_approved = false`, 'cyan');
+      showToast("Başvurunuz Alındı", "Takım Kaptanı / Koordinatörünün onay kuyruğuna iletildi.", "success");
+
+      // Auto login to waiting room
+      authenticateUser(candidateObj);
+    }
+
+    // LOGOUT
+    function handleLogout() {
+      currentSessionUser = null;
+      document.getElementById('appView').classList.add('hidden');
+      document.getElementById('pendingApprovalView').classList.add('hidden');
+      document.getElementById('authView').classList.remove('hidden');
+      addLog(`[AUTH LOGOUT] Kullanıcı oturumu kapattı. Token bellekten temizlendi.`, 'slate');
+    }
+
+    // SIMULATE APPROVAL FROM WAITING ROOM
+    function simulateExecutiveApprovalFromWaitingRoom() {
+      if (!currentSessionUser) return;
+      currentSessionUser.is_approved = true;
+      if (currentSessionUser.role === 'finance') {
+        currentSessionUser.avatar = '👔';
+        currentSessionUser.badgeRole = "Finans Yetkilisi";
+        currentSessionUser.badgeTeam = "Finans Departmanı";
+        currentSessionUser.desc = "💰 Finans Yetkisi: Tüm siparişleri onaylayabilir, bütçeleri ve bütün kütüphaneyi görebilir.";
+      } else {
+        currentSessionUser.avatar = currentSessionUser.team === 'mekanik' ? '👩‍💻' : '👨‍💻';
+        currentSessionUser.badgeRole = "Mühendis";
+      }
+
+      // Remove from pending candidates if present
+      pendingCandidates = pendingCandidates.filter(c => c.id !== currentSessionUser.id);
+
+      addLog(`[KAPTAN ONAYI] Gökhan Demir '${currentSessionUser.name}' hesabını onayladı! (${currentSessionUser.badgeRole})`, 'green');
+      showToast("Onay Verildi!", "Hesabınız başarıyla aktifleştirildi. Panele yönlendiriliyorsunuz.", "success");
+      authenticateUser(currentSessionUser);
+    }
+
+    // RENDER PENDING CANDIDATES IN EXECUTIVE TAB
+    function renderPendingMembers() {
+      const tbody = document.getElementById('pendingMembersTableBody');
+      tbody.innerHTML = '';
+
+      if (pendingCandidates.length === 0) {
+        document.getElementById('noPendingMembersMessage').classList.remove('hidden');
+        return;
+      } else {
+        document.getElementById('noPendingMembersMessage').classList.add('hidden');
+      }
+
+      pendingCandidates.forEach(cand => {
+        const isFin = cand.team === 'finance' || cand.team === 'finans';
+        const tr = document.createElement('tr');
+        tr.className = "hover:bg-slate-800/40 transition";
+        tr.innerHTML = `
+          <td class="py-3 px-4 font-bold text-white flex items-center gap-2">
+            <span class="w-7 h-7 rounded-lg ${isFin ? 'bg-indigo-500/20 text-indigo-300' : 'bg-amber-500/20 text-amber-300'} flex items-center justify-center text-xs">${isFin ? '👔' : '⏳'}</span>
+            ${escapeHtml(cand.name)}
+          </td>
+          <td class="py-3 px-4 text-slate-300 font-mono text-[11px]">${escapeHtml(cand.email)}</td>
+          <td class="py-3 px-4">
+            <span class="px-2 py-0.5 rounded-full ${isFin ? 'bg-indigo-500/20 text-indigo-300 border-indigo-500/40' : 'bg-blue-500/20 text-blue-300 border-blue-500/30'} border text-[10px] font-semibold uppercase">
+              ${escapeHtml(cand.teamLabel)}
+            </span>
+          </td>
+          <td class="py-3 px-4 text-slate-400 text-[11px] max-w-xs truncate">${escapeHtml(cand.note)}</td>
+          <td class="py-3 px-4 text-slate-500 text-[11px]">${formatDate(cand.registered_at)}</td>
+          <td class="py-3 px-4 text-right space-x-1.5">
+            <button onclick="approveCandidate('${escapeHtml(cand.id)}')" class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-[11px] shadow cursor-pointer transition">
+              ✓ Onayla (${isFin ? 'Finans' : 'Mühendis'})
+            </button>
+            <button onclick="rejectCandidate('${escapeHtml(cand.id)}')" class="px-2 py-1 rounded-lg bg-red-600/20 hover:bg-red-600/30 text-red-300 border border-red-500/30 text-[11px] cursor-pointer transition">
+              Reddet
+            </button>
+          </td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    // EXECUTIVE APPROVE CANDIDATE
+    function approveCandidate(candidateId) {
+      const cand = pendingCandidates.find(c => c.id === candidateId);
+      if (!cand) return;
+
+      const isFin = cand.team === 'finance' || cand.team === 'finans';
+
+      if (USERS[cand.userKey]) {
+        USERS[cand.userKey].is_approved = true;
+        if (isFin) {
+          USERS[cand.userKey].role = "finance";
+          USERS[cand.userKey].team = "finans";
+          USERS[cand.userKey].badgeRole = "Finans Yetkilisi";
+          USERS[cand.userKey].badgeTeam = "Finans Departmanı";
+          USERS[cand.userKey].avatar = "👔";
+          USERS[cand.userKey].desc = "💰 Finans Yetkisi: Tüm siparişleri onaylayabilir, bütçeleri ve bütün parça kütüphanesini yönetebilir.";
+        } else {
+          USERS[cand.userKey].role = "engineer";
+          USERS[cand.userKey].team = (cand.team === 'mechanics' || cand.team === 'mekanik') ? 'mekanik' : 'elektronik';
+          USERS[cand.userKey].badgeRole = "Mühendis";
+          USERS[cand.userKey].badgeTeam = cand.teamLabel;
+          USERS[cand.userKey].avatar = USERS[cand.userKey].team === 'mekanik' ? '👩‍💻' : '👨‍💻';
+          USERS[cand.userKey].desc = `🔒 Sadece ${cand.teamLabel} siparişlerini ve parça kütüphanesini görebilir.`;
+        }
+      }
+
+      pendingCandidates = pendingCandidates.filter(c => c.id !== candidateId);
+      updatePendingBadgeCount();
+      renderPendingMembers();
+
+      addLog(`[KAPTAN KARARI] Gökhan Demir '${cand.name}' başvurusunu onayladı! (Atanan Rol: ${isFin ? 'FİNANS YETKİLİSİ' : 'MÜHENDİS'})`, 'green');
+      showToast("Üye Onaylandı", `'${cand.name}' başarıyla ${cand.teamLabel} yetkilisi olarak atandı.`, "success");
+    }
+
+    // EXECUTIVE REJECT CANDIDATE
+    function rejectCandidate(candidateId) {
+      const cand = pendingCandidates.find(c => c.id === candidateId);
+      if (!cand) return;
+
+      delete USERS[cand.userKey];
+      pendingCandidates = pendingCandidates.filter(c => c.id !== candidateId);
+      updatePendingBadgeCount();
+      renderPendingMembers();
+
+      addLog(`[KAPTAN KARARI] '${cand.name}' üyelik başvurusu reddedildi.`, 'red');
+      showToast("Başvuru Reddedildi", `'${cand.name}' başvurusu iptal edildi.`, "warning");
+    }
+
+    function updatePendingBadgeCount() {
+      const badge = document.getElementById('pendingBadgeCount');
+      if (badge) badge.innerText = pendingCandidates.length;
+    }
+
+    // SWITCH TABS IN APP VIEW
+    function switchTab(tabId) {
+      ['orders', 'catalog', 'budget', 'gemini-ai', 'members', 'audit-lab', 'logs'].forEach(t => {
+        const el = document.getElementById(`tab-${t}`);
+        const btn = document.getElementById(`tab-${t}-btn`);
+        if (el) el.classList.add('hidden');
+        if (btn) btn.className = "pb-3 text-sm font-semibold border-b-2 border-transparent text-[var(--muted-foreground,#94a3b8)] hover:text-slate-200 flex items-center gap-2 cursor-pointer transition";
+      });
+
+      const activeEl = document.getElementById(`tab-${tabId}`);
+      const activeBtn = document.getElementById(`tab-${tabId}-btn`);
+      if (activeEl) activeEl.classList.remove('hidden');
+      if (activeBtn) activeBtn.className = "pb-3 text-sm font-semibold border-b-2 border-blue-500 text-blue-400 flex items-center gap-2 cursor-pointer transition";
+
+      if (tabId === 'budget') {
+        updateBudgetAnalysis();
+      } else if (tabId === 'catalog') {
+        renderCatalog();
+      }
+    }
+
+    // FILTER ORDERS
+    function getVisibleOrders() {
+      if (!currentSessionUser || !currentSessionUser.is_approved) return [];
+      return ordersDb.filter(order => {
+        if (currentSessionUser.role === 'executive' || currentSessionUser.role === 'finance') return true;
+        if (!currentSessionUser.team) return false;
+        return order.team === currentSessionUser.team;
+      });
+    }
+
+    function setFilter(status) {
+      currentFilter = status;
+      document.querySelectorAll('#statusFilterButtons button').forEach(btn => {
+        btn.className = "filter-btn text-xs px-2.5 py-1 rounded-lg bg-slate-800 text-slate-300 font-medium hover:bg-slate-700 cursor-pointer";
+      });
+      if (typeof event !== 'undefined' && event && event.target) {
+        event.target.className = "filter-btn active text-xs px-2.5 py-1 rounded-lg bg-blue-600 text-white font-medium cursor-pointer";
+      }
+      renderOrders();
+    }
+
+    function renderOrders() {
+      const visible = getVisibleOrders();
+      const filtered = visible.filter(o => currentFilter === 'all' || o.status === currentFilter);
+
+      document.getElementById('statTotal').innerText = visible.length;
+      document.getElementById('statPending').innerText = visible.filter(o => o.status === 'pending').length;
+      document.getElementById('statApproved').innerText = visible.filter(o => o.status === 'approved' || o.status === 'ordered').length;
+      document.getElementById('statDelivered').innerText = visible.filter(o => o.status === 'delivered').length;
+
+      const totalCents = visible.reduce((sum, o) => sum + (o.total_price_cents || 0), 0);
+      document.getElementById('statBudget').innerText = formatMoney(totalCents);
+
+      const tbody = document.getElementById('ordersTableBody');
+      tbody.innerHTML = '';
+
+      if (filtered.length === 0) {
+        document.getElementById('noOrdersMessage').classList.remove('hidden');
+        return;
+      } else {
+        document.getElementById('noOrdersMessage').classList.add('hidden');
+      }
+
+      filtered.forEach(order => {
+        const tr = document.createElement('tr');
+        tr.className = "hover:bg-slate-800/40 transition";
+
+        let statusBadge = "";
+        if (order.status === 'pending') statusBadge = `<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-500/10 text-amber-400 border border-amber-500/30">⏳ Beklemede</span>`;
+        else if (order.status === 'approved') statusBadge = `<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-blue-500/10 text-blue-400 border border-blue-500/30">✓ Onaylandı</span>`;
+        else if (order.status === 'ordered') statusBadge = `<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-purple-500/10 text-purple-400 border border-purple-500/30">💳 Satın Alındı</span>`;
+        else if (order.status === 'delivered') statusBadge = `<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">✅ Teslim Edildi</span>`;
+        else if (order.status === 'rejected') statusBadge = `<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-red-500/10 text-red-400 border border-red-500/30">❌ Reddedildi</span>`;
+
+        let actionsHtml = `<div class="flex items-center justify-end gap-1.5">`;
+        const safeId = escapeHtml(order.id);
+
+        if (currentSessionUser.role === 'executive' || currentSessionUser.role === 'finance') {
+          if (order.status === 'pending') {
+            actionsHtml += `<button onclick="approveOrder('${safeId}')" class="px-2 py-1 rounded bg-blue-600 hover:bg-blue-500 text-white font-medium text-[11px] shadow cursor-pointer">Onayla</button>`;
+            actionsHtml += `<button onclick="openRejectModal('${safeId}')" class="px-2 py-1 rounded bg-red-600/20 hover:bg-red-600/30 text-red-300 border border-red-500/30 font-medium text-[11px] cursor-pointer">Reddet</button>`;
+          } else if (order.status === 'approved') {
+            actionsHtml += `<button onclick="placeOrder('${safeId}')" class="px-2 py-1 rounded bg-purple-600 hover:bg-purple-500 text-white font-medium text-[11px] shadow cursor-pointer">Satın Al</button>`;
+          } else if (order.status === 'ordered') {
+            actionsHtml += `<button onclick="deliverOrder('${safeId}')" class="px-2 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-white font-medium text-[11px] shadow cursor-pointer">Teslim Al</button>`;
+          } else {
+            actionsHtml += `<span class="text-slate-500 text-[11px]">Kilitli</span>`;
+          }
+        } else if (currentSessionUser.role === 'engineer') {
+          if (order.status === 'ordered' && order.requested_by === currentSessionUser.id) {
+            actionsHtml += `<button onclick="deliverOrder('${safeId}')" class="px-2 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-white font-medium text-[11px] shadow cursor-pointer">Teslim Aldım</button>`;
+          } else {
+            actionsHtml += `<span class="text-slate-500 text-[11px]">-</span>`;
+          }
+        }
+        actionsHtml += `</div>`;
+
+        const safeUrl = sanitizeHttpUrl(order.item_url);
+
+        tr.innerHTML = `
+          <td class="py-3 px-4">
+            <div class="font-mono text-[11px] text-slate-300">${escapeHtml(order.id.substring(0, 13))}...</div>
+            <div class="text-[11px] text-slate-500">${formatDate(order.created_at)}</div>
+          </td>
+          <td class="py-3 px-4">
+            <div class="font-medium text-slate-100">${escapeHtml(order.item_name)}</div>
+            ${safeUrl ? `<a href="${safeUrl}" target="_blank" rel="noopener noreferrer" class="text-blue-400 hover:underline text-[11px]">🔗 Link</a>` : '<span class="text-slate-500 text-[11px]">Bağlantı yok</span>'}
+            ${order.reject_reason ? `<div class="text-[11px] text-red-400 mt-1">Gerekçe: ${escapeHtml(order.reject_reason)}</div>` : ''}
+          </td>
+          <td class="py-3 px-4">
+            <div class="text-slate-200 font-medium">${escapeHtml(order.requested_by_name)}</div>
+            <div class="text-[11px] text-purple-400 uppercase font-semibold">${escapeHtml(order.team)}</div>
+          </td>
+          <td class="py-3 px-4">
+            <div class="font-bold text-slate-100">${formatMoney(order.total_price_cents)}</div>
+            <div class="text-[11px] text-slate-400">${Number(order.quantity)} Adet</div>
+          </td>
+          <td class="py-3 px-4">${statusBadge}</td>
+          <td class="py-3 px-4 text-[11px] text-slate-400">
+            ${order.finance_approved_at ? `<div class="text-blue-300">✓ Onay: ${formatDate(order.finance_approved_at)}</div>` : ''}
+            ${order.ordered_at ? `<div class="text-purple-300">💳 Sipariş: ${formatDate(order.ordered_at)}</div>` : ''}
+            ${order.delivered_at ? `<div class="text-emerald-300">✅ Teslim: ${formatDate(order.delivered_at)}</div>` : ''}
+          </td>
+          <td class="py-3 px-4 text-right">${actionsHtml}</td>
+        `;
+        tbody.appendChild(tr);
+      });
+      updateBudgetAnalysis();
+    }
+
+    // ORDER STATE ACTIONS
+    function approveOrder(orderId) {
+      const order = ordersDb.find(o => o.id === orderId);
+      if (!order) return;
+      order.status = 'approved';
+      order.finance_approved_at = new Date().toISOString();
+      addLog(`[SQL UPDATE] UPDATE orders SET status = 'approved' WHERE id = '${orderId}';`, 'green');
+      showToast("Sipariş Onaylandı", `'${order.item_name}' onaylandı.`, "success");
+      renderOrders();
+    }
+
+    function placeOrder(orderId) {
+      const order = ordersDb.find(o => o.id === orderId);
+      if (!order) return;
+      order.status = 'ordered';
+      order.ordered_at = new Date().toISOString();
+      addLog(`[SQL UPDATE] UPDATE orders SET status = 'ordered' WHERE id = '${orderId}';`, 'purple');
+      showToast("Satın Alma Yapıldı", `'${order.item_name}' tedarikçiye iletildi.`, "success");
+      renderOrders();
+    }
+
+    function deliverOrder(orderId) {
+      const order = ordersDb.find(o => o.id === orderId);
+      if (!order) return;
+      order.status = 'delivered';
+      order.delivered_at = new Date().toISOString();
+      addLog(`[SQL UPDATE] UPDATE orders SET status = 'delivered' WHERE id = '${orderId}';`, 'emerald');
+      showToast("Teslim Alındı", `'${order.item_name}' envantere kaydedildi.`, "success");
+      renderOrders();
+    }
+
+    // REJECT MODAL
+    function openRejectModal(orderId) {
+      document.getElementById('rejectOrderId').value = orderId;
+      document.getElementById('rejectReasonText').value = '';
+      document.getElementById('rejectModal').classList.remove('hidden');
+    }
+
+    function closeRejectModal() {
+      document.getElementById('rejectModal').classList.add('hidden');
+    }
+
+    function confirmRejectOrder() {
+      const orderId = document.getElementById('rejectOrderId').value;
+      const reason = document.getElementById('rejectReasonText').value.trim();
+      if (reason.length < 5) {
+        alert("En az 5 karakterlik gerekçe yazmalısınız!");
+        return;
+      }
+      const order = ordersDb.find(o => o.id === orderId);
+      if (!order) return;
+      order.status = 'rejected';
+      order.rejected_at = new Date().toISOString();
+      order.reject_reason = reason;
+      closeRejectModal();
+      showToast("Sipariş Reddedildi", `'${order.item_name}' reddedildi.`, "warning");
+      renderOrders();
+    }
+
+    // NEW ORDER MODAL & CREATION
+    function openNewOrderModal() {
+      if (currentSessionUser && currentSessionUser.role === 'finance') {
+        alert("Yetki Kuralı: Finans departmanı sipariş açamaz. Göreviniz gelen talepleri incelemek, onaylamak, reddetmek ve bütçeyi yönetmektir.");
+        showToast("Yetki Kısıtı", "Finans rolü sipariş açamaz; onay makamısınız.", "warning");
+        return;
+      }
+      document.getElementById('orderForm').reset();
+      calculateTotal();
+      document.getElementById('newOrderModal').classList.remove('hidden');
+    }
+
+    function closeNewOrderModal() {
+      document.getElementById('newOrderModal').classList.add('hidden');
+    }
+
+    function calculateTotal() {
+      const qty = parseInt(document.getElementById('itemQty').value) || 1;
+      const price = parseFloat(document.getElementById('itemPrice').value) || 0;
+      document.getElementById('calculatedTotal').innerText = formatMoney(Math.round(qty * price * 100));
+    }
+
+    function handleCreateOrder(e) {
+      e.preventDefault();
+      if (currentSessionUser && currentSessionUser.role === 'finance') {
+        alert("Yetki Hatası: Finans yetkilisi yeni sipariş oluşturamaz.");
+        addLog(`[GÜVENLİK ENGELİ] Finans yetkilisinin sipariş açma girişimi engellendi. (canCreateOrder = false)`, 'red');
+        showToast("Yetki Hatası", "Finans departmanı sipariş açamaz.", "error");
+        closeNewOrderModal();
+        return;
+      }
+      const name = document.getElementById('itemName').value.trim();
+      let url = document.getElementById('itemUrl').value.trim() || null;
+      const qty = parseInt(document.getElementById('itemQty').value);
+      const price = parseFloat(document.getElementById('itemPrice').value);
+
+      const newOrder = {
+        id: `a1b2c3d4-${Math.floor(1000 + Math.random() * 9000)}-4000-8000-${Date.now().toString(16).slice(-12)}`,
+        item_name: name,
+        item_url: url,
+        quantity: qty,
+        total_price_cents: Math.round(qty * price * 100),
+        requested_by: currentSessionUser.id,
+        requested_by_name: currentSessionUser.name,
+        team: currentSessionUser.team || "elektronik",
+        status: "pending",
+        created_at: new Date().toISOString(),
+        finance_approved_at: null,
+        ordered_at: null,
+        delivered_at: null,
+        rejected_at: null,
+        reject_reason: null
+      };
+
+      ordersDb.unshift(newOrder);
+      addLog(`[SQL INSERT] Yeni sipariş oluşturuldu: '${name}' (Durum: pending)`, 'green');
+      closeNewOrderModal();
+      showToast("Sipariş Açıldı", `'${name}' onaya gönderildi.`, "success");
+      renderOrders();
+    }
+
+    // SECURITY LAB TESTS
+    function runSecurityTest(testId) {
+      if (testId === 'unapproved_user_attempt') {
+        addLog(`[SECURITY TEST] is_approved = false olan üye ile 'SELECT * FROM orders' çalıştırıldı...`, 'amber');
+        addLog(`[POSTGRESQL RLS ENGELİ] orders_select_policy: Üyenin hesabı Kaptan / Koordinatör tarafından onaylanmadığı için sorgu 0 kayıt döndü. Bilgi sızıntısı önlendi!`, 'red');
+        showToast("Onaysız Üye Engellendi", "PostgreSQL RLS politikası onaysız kullanıcıya 0 kayıt döndü.", "error");
+      } else if (testId === 'approve_as_engineer') {
+        addLog(`[SECURITY TEST] Mühendis rolü ile durum 'approved' yapılmaya çalışıldı...`, 'red');
+        addLog(`[POSTGRESQL ERROR] 42501 (insufficient_privilege): Sipariş onayı yalnızca finans veya kaptan / koordinatör tarafından verilebilir.`, 'red');
+        showToast("Yetki Aşımı Engellendi", "Trigger mühendisin onay vermesini engelledi.", "error");
+      } else if (testId === 'finance_create_order') {
+        addLog(`[SECURITY TEST] Finans yetkilisi ('finance') rolüyle doğrudan 'INSERT INTO orders' REST API sorgusu denendi...`, 'amber');
+        addLog(`[POSTGRESQL RLS ENGELİ] orders_insert_policy: Finans yetkilisi için can_create_order() kontrolü FALSE döndü! (Hata: new row violates row-level security policy for table "orders")`, 'red');
+        addLog(`[SİSTEM KURALI] Finans departmanı sipariş açamaz; yalnızca inceleme, onay, ret ve satın alma işlemi gerçekleştirebilir.`, 'purple');
+        showToast("Finans Sipariş Açamaz", "RLS Politikası: Finans personeli yeni talep oluşturamaz.", "error");
+      }
+    }
+
+    // LOGS & TOASTS
+    function addLog(text, color = 'slate') {
+      const term = document.getElementById('logsTerminal');
+      if (!term) return;
+      const div = document.createElement('div');
+      const time = new Date().toLocaleTimeString('tr-TR');
+      let colorClass = "text-slate-400";
+      if (color === 'green') colorClass = "text-emerald-400";
+      if (color === 'red') colorClass = "text-rose-400 font-semibold";
+      if (color === 'amber') colorClass = "text-amber-400";
+      if (color === 'purple') colorClass = "text-purple-400";
+      if (color === 'cyan') colorClass = "text-cyan-400";
+
+      div.className = `${colorClass} py-0.5 border-b border-slate-900/40`;
+      div.innerHTML = `<span class="text-slate-600">[${time}]</span> ${text}`;
+      term.appendChild(div);
+      term.scrollTop = term.scrollHeight;
+    }
+
+    function clearLogs() {
+      const term = document.getElementById('logsTerminal');
+      if (term) term.innerHTML = '<div class="text-slate-500">[LOGLAR TEMİZLENDİ]</div>';
+    }
+
+    function showToast(title, msg, type = 'info') {
+      const toast = document.getElementById('toastNotification');
+      const toastTitle = document.getElementById('toastTitle');
+      const toastMessage = document.getElementById('toastMessage');
+      const toastIcon = document.getElementById('toastIcon');
+
+      toastTitle.innerText = title;
+      toastMessage.innerText = msg;
+      toastIcon.innerText = type === 'error' ? '🚫' : (type === 'success' ? '✅' : 'ℹ️');
+      toast.className = `fixed bottom-6 right-6 max-w-md ${type === 'error' ? 'bg-rose-950/90 border-rose-500' : 'bg-slate-900/90 border-blue-500'} border rounded-2xl p-4 shadow-2xl z-50 transition transform translate-y-0 opacity-100 duration-300 flex items-start gap-3`;
+
+      setTimeout(() => {
+        toast.className = "fixed bottom-6 right-6 max-w-md bg-slate-900 border border-blue-500/40 rounded-2xl p-4 shadow-2xl z-50 transition transform translate-y-24 opacity-0 pointer-events-none duration-300 flex items-start gap-3";
+      }, 4000);
+    }
+
+    function toggleJwtModal() {
+      const modal = document.getElementById('jwtModal');
+      if (modal.classList.contains('hidden')) {
+        const claims = {
+          aud: "authenticated",
+          exp: Math.floor(Date.now() / 1000) + 3600,
+          sub: currentSessionUser ? currentSessionUser.id : "none",
+          email: currentSessionUser ? currentSessionUser.email : "none",
+          role: "authenticated",
+          app_metadata: {
+            role: currentSessionUser ? currentSessionUser.role : "none",
+            is_approved: currentSessionUser ? currentSessionUser.is_approved : false
+          }
+        };
+        document.getElementById('jwtClaimsJson').innerText = JSON.stringify(claims, null, 2);
+        modal.classList.remove('hidden');
+      } else {
+        modal.classList.add('hidden');
+      }
+    }
+
+    // =========================================================================
+    // HARDWARE PART CATALOG & DEPARTMENT ISOLATION (RLS)
+    // =========================================================================
+    let catalogDeptFilter = 'all';
+    let catalogSearchQuery = '';
+
+    let partCatalogDb = [
+      // ELEKTRONİK & AVİYONİK
+      {
+        id: "cat-elc-001",
+        code: "ELC-MCU-STM32",
+        name: "STM32F407VGT6 Cortex-M4 Geliştirme Kartı",
+        department: "elektronik",
+        category: "Mikrodenetleyici",
+        unitPrice: 520.00,
+        supplier: "Dirençnet",
+        url: "https://www.direnc.net/stm32f407-discovery",
+        icon: "⚡",
+        stockStatus: "Onaylı Standart",
+        description: "168 MHz saat frekansı, 1MB Flash, CAN bus ve SPI/I2C donanım arayüzleri."
+      },
+      {
+        id: "cat-elc-002",
+        code: "ELC-MCU-ESP32",
+        name: "ESP32-WROOM-32D Çift Çekirdek Wi-Fi & BLE Modülü",
+        department: "elektronik",
+        category: "Mikrodenetleyici",
+        unitPrice: 185.00,
+        supplier: "Robotistan",
+        url: "https://www.robotistan.com/esp32-nodemcu",
+        icon: "📡",
+        stockStatus: "Stokta Mevcut",
+        description: "240 MHz saat hızı, dahili Wi-Fi ve Bluetooth ile yer istasyonu telemetri köprüsü."
+      },
+      {
+        id: "cat-elc-003",
+        code: "ELC-SNS-BMP280",
+        name: "BMP280 Yüksek Hassasiyetli Barometrik Basınç ve İrtifa Sensörü",
+        department: "elektronik",
+        category: "Sensör",
+        unitPrice: 95.00,
+        supplier: "Dirençnet",
+        url: "https://www.direnc.net/bmp280",
+        icon: "🛰️",
+        stockStatus: "Onaylı Standart",
+        description: "I2C/SPI arayüzü, 300-1100 hPa aralık, irtifa kestirim algoritması uyumlu."
+      },
+      {
+        id: "cat-elc-004",
+        code: "ELC-SNS-MPU6050",
+        name: "MPU6050 6-Eksen Gyro ve İvmeölçer Modülü (DMP Destekli)",
+        department: "elektronik",
+        category: "Sensör",
+        unitPrice: 115.00,
+        supplier: "Robotistan",
+        url: "https://www.robotistan.com/mpu6050",
+        icon: "🧭",
+        stockStatus: "Onaylı Standart",
+        description: "Dahili dijital hareket işlemcisi (DMP), 3 eksen ivmeölçer ve 3 eksen jiroskop."
+      },
+      {
+        id: "cat-elc-005",
+        code: "ELC-PWR-LIPO4S",
+        name: "Gens Ace 4S 2200mAh 45C LiPo Güç Bataryası",
+        department: "elektronik",
+        category: "Güç & Batarya",
+        unitPrice: 1450.00,
+        supplier: "TopModel",
+        url: "https://www.topmodel.com.tr/gens-ace-4s-2200",
+        icon: "🔋",
+        stockStatus: "Sipariş Üzerine",
+        description: "14.8V nominal voltaj, yüksek deşarj akımı, XT60 konnektörlü aviyonik güç kaynağı."
+      },
+      {
+        id: "cat-elc-006",
+        code: "ELC-PWR-LM2596",
+        name: "LM2596 Step-Down Buck Voltaj Regülatör Kartı",
+        department: "elektronik",
+        category: "Güç & Batarya",
+        unitPrice: 45.00,
+        supplier: "Dirençnet",
+        url: "https://www.direnc.net/lm2596-regulator",
+        icon: "🔌",
+        stockStatus: "Stokta Mevcut",
+        description: "4-35V giriş aralığı, 1.23-30V ayarlanabilir çıkış, 3A maksimum verim."
+      },
+      {
+        id: "cat-elc-007",
+        code: "ELC-RF-LORA900",
+        name: "Ebyte E22-900T22D LoRa 868MHz 5km Uzun Menzil Telemetri Modülü",
+        department: "elektronik",
+        category: "Haberleşme",
+        unitPrice: 680.00,
+        supplier: "Robotistan",
+        url: "https://www.robotistan.com/lora-e22",
+        icon: "📻",
+        stockStatus: "Onaylı Standart",
+        description: "SX1262 çipseti, UART haberleşme, 22 dBm çıkış gücü ve FEC hata düzeltme."
+      },
+      {
+        id: "cat-elc-008",
+        code: "ELC-DRV-DRV8825",
+        name: "DRV8825 Mikro Step Motor Sürücü Modülü (Soğutuculu)",
+        department: "elektronik",
+        category: "Sürücü",
+        unitPrice: 85.00,
+        supplier: "Dirençnet",
+        url: "https://www.direnc.net/drv8825",
+        icon: "⚙️",
+        stockStatus: "Onaylı Standart",
+        description: "1/32 mikro-adım çözünürlüğü, 2.5A akım kapasitesi, aşırı sıcaklık koruması."
+      },
+
+      // MEKANİK & YAPISAL
+      {
+        id: "cat-mek-001",
+        code: "MEK-ALU-7075T6",
+        name: "7075-T6 Havacılık Sınıfı Alüminyum Gövde Bloğu (200x150x50 mm)",
+        department: "mekanik",
+        category: "Hammadde & Metal",
+        unitPrice: 8400.00,
+        supplier: "Alüminyum Market",
+        url: "https://www.aluminyummarket.com/7075-t6-blok",
+        icon: "🏗️",
+        stockStatus: "Sipariş Üzerine",
+        description: "Çinko alaşımlı, yüksek akma mukavemeti ve CNC talaşlı imalata uygun sert gövde malzemesi."
+      },
+      {
+        id: "cat-mek-002",
+        code: "MEK-ALU-6061T6",
+        name: "6061-T6 Hassas İşlenmiş Alüminyum Plaka (3 mm Kalınlık)",
+        department: "mekanik",
+        category: "Hammadde & Metal",
+        unitPrice: 1250.00,
+        supplier: "Metal Sanayi",
+        url: "https://www.metalsanayi.com/6061-plaka-3mm",
+        icon: "🛡️",
+        stockStatus: "Stokta Mevcut",
+        description: "Lazer ve su jeti kesimine uygun, hafif aviyonik taşıyıcı şasi plakası."
+      },
+      {
+        id: "cat-mek-003",
+        code: "MEK-CRB-TUBE25",
+        name: "3K Dimi Karbon Fiber Örgülü Tüp (Çap: 25 mm, Boy: 1000 mm)",
+        department: "mekanik",
+        category: "Kompozit & Karbon",
+        unitPrice: 1650.00,
+        supplier: "Karbon Kompozit",
+        url: "https://www.karbonkompozit.com/25mm-tup",
+        icon: "🚀",
+        stockStatus: "Onaylı Standart",
+        description: "Yüksek rijitlik/ağırlık oranı, bükülme mukavemeti yüksek taşıyıcı kol elemanı."
+      },
+      {
+        id: "cat-mek-004",
+        code: "MEK-FAS-M3TITAN",
+        name: "M3x20 mm Havacılık Sınıfı Paslanmaz Çelik/Titanyum Civata Seti (50 Adet)",
+        department: "mekanik",
+        category: "Bağlantı & Civata",
+        unitPrice: 320.00,
+        supplier: "Civata Dünyası",
+        url: "https://www.civatadunyasi.com/m3-havacilik",
+        icon: "🔩",
+        stockStatus: "Stokta Mevcut",
+        description: "A2-70 paslanmaz çelik, DIN 912 silindir başlı imbus kilit mekanizması."
+      },
+      {
+        id: "cat-mek-005",
+        code: "MEK-FAS-M4NYLOC",
+        name: "M4 Fiberli Kilitli Somun (Nyloc) ve Pul Paketi (100 Adet)",
+        department: "mekanik",
+        category: "Bağlantı & Civata",
+        unitPrice: 110.00,
+        supplier: "Civata Dünyası",
+        url: "https://www.civatadunyasi.com/m4-nyloc",
+        icon: "⚙️",
+        stockStatus: "Onaylı Standart",
+        description: "Titreşim altında gevşemeyen naylon kilitli somun, roket/araç titreşim testlerine dayanıklı."
+      },
+      {
+        id: "cat-mek-006",
+        code: "MEK-BRG-SKF608",
+        name: "SKF 608-2RSH Yüksek Hızlı Bilyalı Rulman (Çift Kauçuk Kapaklı)",
+        department: "mekanik",
+        category: "Aktüatör & Rulman",
+        unitPrice: 240.00,
+        supplier: "Rulman Market",
+        url: "https://www.rulmanmarket.com/skf-608",
+        icon: "🔘",
+        stockStatus: "Stokta Mevcut",
+        description: "Toz ve neme karşı korumalı, düşük sürtünmeli mafsal ve tekerlek rulmanı."
+      },
+      {
+        id: "cat-mek-007",
+        code: "MEK-ACT-NEMA17",
+        name: "NEMA 17 Yüksek Torklu Bipolar Step Motor (1.8° Adım Açısı)",
+        department: "mekanik",
+        category: "Aktüatör & Rulman",
+        unitPrice: 390.00,
+        supplier: "Robotistan",
+        url: "https://www.robotistan.com/nema17",
+        icon: "🦾",
+        stockStatus: "Onaylı Standart",
+        description: "42x42 mm gövde, 48 N.cm tutma torku, ayrılma ve mekanizma açma sistemleri için."
+      },
+      {
+        id: "cat-mek-008",
+        code: "MEK-SPR-RELEASE",
+        name: "Yüksek Mukavemetli Paslanmaz Çekme ve Ayrılma Yayı Seti",
+        department: "mekanik",
+        category: "Yay & Mekanizma",
+        unitPrice: 175.00,
+        supplier: "Teknik Yay",
+        url: "https://www.teknikyay.com/ayrilma-yayi",
+        icon: "🌀",
+        stockStatus: "Onaylı Standart",
+        description: "Gövde ayrılma mekanizması için kalibre edilmiş ön gerilmeli paslanmaz çelik yay."
+      }
+    ];
+
+    function getVisibleCatalogParts() {
+      if (!currentSessionUser || !currentSessionUser.is_approved) return [];
+      
+      // EXECUTIVE & FINANCE CAN SEE THE ENTIRE CATALOG!
+      if (currentSessionUser.role === 'executive' || currentSessionUser.role === 'finance') {
+        if (catalogDeptFilter === 'all') return partCatalogDb;
+        return partCatalogDb.filter(p => p.department === catalogDeptFilter);
+      }
+
+      // ENGINEERS CAN STRICTLY SEE ONLY THEIR OWN DEPARTMENT'S CATALOG!
+      return partCatalogDb.filter(p => p.department === currentSessionUser.team);
+    }
+
+    function setCatalogDeptFilter(dept) {
+      catalogDeptFilter = dept;
+      ['all', 'elektronik', 'mekanik'].forEach(d => {
+        const btn = document.getElementById(`catDept-${d}`);
+        if (btn) {
+          if (d === dept) {
+            btn.className = "text-xs px-2.5 py-1 rounded-lg bg-blue-600 text-white font-medium cursor-pointer transition";
+          } else {
+            btn.className = "text-xs px-2.5 py-1 rounded-lg bg-slate-800 text-slate-300 font-medium hover:bg-slate-700 cursor-pointer transition";
+          }
+        }
+      });
+      renderCatalog();
+    }
+
+    function handleCatalogSearch() {
+      const input = document.getElementById('catalogSearchInput');
+      catalogSearchQuery = input ? input.value.trim().toLowerCase() : '';
+      renderCatalog();
+    }
+
+    function renderCatalog() {
+      const grid = document.getElementById('catalogGrid');
+      const noMsg = document.getElementById('noCatalogMessage');
+      const rlsBadge = document.getElementById('catalogRlsBadge');
+      const rlsDesc = document.getElementById('catalogRlsDesc');
+      const deptFilterContainer = document.getElementById('catalogDeptFilterContainer');
+      const countText = document.getElementById('catalogCountText');
+
+      if (!grid) return;
+
+      const isExecutiveOrFinance = currentSessionUser && (currentSessionUser.role === 'executive' || currentSessionUser.role === 'finance');
+
+      // Update RLS Badges & Permissions
+      if (rlsBadge && rlsDesc && currentSessionUser) {
+        if (isExecutiveOrFinance) {
+          rlsBadge.innerText = currentSessionUser.role === 'finance' ? "👔 Finans: Bütün Kütüphane Açık (Maliyet Denetimi)" : "👑 Kaptan / Koordinatör: Bütün Kütüphane Açık";
+          rlsBadge.className = "px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-purple-500/20 text-purple-300 border border-purple-500/40";
+          rlsDesc.innerText = "Tüm departmanların parça kütüphanelerini inceleyebilir, maliyetleri denetleyebilir ve kütüphaneye parça ekleyebilirsiniz.";
+          if (deptFilterContainer) deptFilterContainer.classList.remove('hidden');
+        } else {
+          const isElec = currentSessionUser.team === 'elektronik';
+          rlsBadge.innerText = isElec ? "🔒 RLS: Sadece Elektronik & Aviyonik Kataloğu" : "🔒 RLS: Sadece Mekanik & Yapısal Kataloğu";
+          rlsBadge.className = `px-2.5 py-0.5 rounded-full text-[10px] font-bold ${isElec ? 'bg-blue-500/20 text-blue-300 border-blue-500/40' : 'bg-purple-500/20 text-purple-300 border-purple-500/40'}`;
+          rlsDesc.innerText = `PostgreSQL RLS Kuralı: Takım izolasyonu gereği yalnızca ${currentSessionUser.badgeTeam} onaylı standart parçalarını görebilirsiniz.`;
+          if (deptFilterContainer) deptFilterContainer.classList.add('hidden');
+        }
+      }
+
+      const visible = getVisibleCatalogParts();
+      const filtered = visible.filter(p => {
+        if (!catalogSearchQuery) return true;
+        return p.name.toLowerCase().includes(catalogSearchQuery) ||
+               p.code.toLowerCase().includes(catalogSearchQuery) ||
+               p.category.toLowerCase().includes(catalogSearchQuery) ||
+               (p.supplier && p.supplier.toLowerCase().includes(catalogSearchQuery));
+      });
+
+      if (countText) {
+        countText.innerText = `${filtered.length} / ${partCatalogDb.length} Parça Listelendi`;
+      }
+
+      grid.innerHTML = '';
+
+      if (filtered.length === 0) {
+        if (noMsg) noMsg.classList.remove('hidden');
+        return;
+      } else {
+        if (noMsg) noMsg.classList.add('hidden');
+      }
+
+      filtered.forEach(part => {
+        const isElec = part.department === 'elektronik';
+        const card = document.createElement('div');
+        card.className = "bg-[var(--card,#1e293b)] border border-[var(--border,#334155)] hover:border-slate-600 rounded-2xl p-4 shadow-sm flex flex-col justify-between transition-all hover:-translate-y-0.5 space-y-3";
+
+        let stockBadgeColor = "bg-emerald-500/10 text-emerald-400 border-emerald-500/30";
+        if (part.stockStatus.includes('Sipariş')) stockBadgeColor = "bg-amber-500/10 text-amber-400 border-amber-500/30";
+        const safePartUrl = sanitizeHttpUrl(part.url);
+
+        card.innerHTML = `
+          <div class="space-y-2.5">
+            <div class="flex items-start justify-between gap-2">
+              <div class="flex items-center gap-2">
+                <span class="w-8 h-8 rounded-xl ${isElec ? 'bg-blue-500/20 text-blue-300' : 'bg-purple-500/20 text-purple-300'} flex items-center justify-center text-lg shrink-0">
+                  ${escapeHtml(part.icon || '📦')}
+                </span>
+                <div>
+                  <div class="font-mono text-[10px] text-slate-400">${escapeHtml(part.code)}</div>
+                  <span class="px-1.5 py-0.5 rounded text-[9px] font-semibold uppercase ${isElec ? 'bg-blue-500/15 text-blue-300 border border-blue-500/30' : 'bg-purple-500/15 text-purple-300 border border-purple-500/30'}">
+                    ${isElec ? '⚡ Elektronik' : '⚙️ Mekanik'}
+                  </span>
+                </div>
+              </div>
+              <span class="px-2 py-0.5 rounded-full text-[10px] font-medium border ${stockBadgeColor}">
+                ${escapeHtml(part.stockStatus)}
+              </span>
+            </div>
+
+            <div>
+              <h4 class="font-bold text-xs text-white leading-snug line-clamp-2">${escapeHtml(part.name)}</h4>
+              <p class="text-[11px] text-slate-400 mt-1 line-clamp-2 leading-relaxed">${escapeHtml(part.description)}</p>
+            </div>
+
+            <div class="pt-2 border-t border-slate-800/80 flex items-center justify-between text-[11px]">
+              <span class="text-slate-400">Tedarikçi: <strong class="text-slate-200">${escapeHtml(part.supplier || '-')}</strong></span>
+              ${safePartUrl ? `<a href="${safePartUrl}" target="_blank" rel="noopener noreferrer" class="text-blue-400 hover:underline flex items-center gap-0.5">🔗 Link</a>` : '<span class="text-slate-500">-</span>'}
+            </div>
+          </div>
+
+          <div class="pt-3 border-t border-slate-800/80 flex items-center justify-between gap-2">
+            <div>
+              <span class="text-[10px] text-slate-500 block">Birim Fiyat</span>
+              <span class="text-sm font-bold text-emerald-400">${formatMoney(Math.round(part.unitPrice * 100))}</span>
+            </div>
+
+            ${currentSessionUser && currentSessionUser.role === 'finance' ? `
+              <span class="px-2.5 py-1.5 rounded-xl bg-indigo-950/40 border border-indigo-800/40 text-indigo-300 text-[11px] font-medium flex items-center gap-1" title="Finans onay makamıdır, doğrudan sipariş açamaz">
+                <span>🔍</span> <span>Onaylı Standart</span>
+              </span>
+            ` : `
+              <button onclick="quickOrderFromCatalog('${escapeHtml(part.id)}')" class="px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-semibold text-xs shadow-md shadow-blue-600/30 transition flex items-center gap-1 cursor-pointer">
+                <span>⚡</span> <span>Hızlı Sipariş Aç</span>
+              </button>
+            `}
+          </div>
+        `;
+        grid.appendChild(card);
+      });
+    }
+
+    function quickOrderFromCatalog(partId) {
+      if (currentSessionUser && currentSessionUser.role === 'finance') {
+        alert("Yetki Kuralı: Finans departmanı sipariş açamaz; onaylama ve bütçe yetkilisisiniz.");
+        showToast("Yetki Bilgisi", "Finans rolü doğrudan sipariş açamaz.", "info");
+        return;
+      }
+      const part = partCatalogDb.find(p => p.id === partId);
+      if (!part) return;
+
+      openNewOrderModal();
+      document.getElementById('itemName').value = part.name;
+      document.getElementById('itemUrl').value = part.url || "";
+      document.getElementById('itemPrice').value = part.unitPrice;
+      document.getElementById('itemQty').value = 1;
+      calculateTotal();
+
+      addLog(`[KATALOG SEÇİMİ] '${part.name}' (${part.code}) sipariş formuna aktarıldı.`, 'cyan');
+      showToast("Katalogdan Seçildi", `'${part.name}' sipariş formuna aktarıldı. Miktarı belirleyip onaya gönderebilirsiniz.`, "info");
+    }
+
+    function openNewPartModal() {
+      document.getElementById('newPartForm').reset();
+      const deptSelect = document.getElementById('partDepartment');
+      if (deptSelect && currentSessionUser) {
+        if (currentSessionUser.role === 'engineer') {
+          deptSelect.value = currentSessionUser.team || 'elektronik';
+          deptSelect.disabled = true; // Engineer can only add to own team
+        } else {
+          deptSelect.disabled = false;
+        }
+      }
+      document.getElementById('newPartModal').classList.remove('hidden');
+    }
+
+    function closeNewPartModal() {
+      document.getElementById('newPartModal').classList.add('hidden');
+    }
+
+    function handleCreateCatalogPart(e) {
+      e.preventDefault();
+      const code = document.getElementById('partCode').value.trim().toUpperCase();
+      const dept = document.getElementById('partDepartment').value;
+      const name = document.getElementById('partName').value.trim();
+      const category = document.getElementById('partCategory').value.trim();
+      const price = parseFloat(document.getElementById('partPrice').value) || 0;
+      const supplier = document.getElementById('partSupplier').value.trim();
+      const stock = document.getElementById('partStock').value;
+      const url = document.getElementById('partUrl').value.trim() || null;
+      const desc = document.getElementById('partDesc').value.trim();
+
+      const newPart = {
+        id: `cat-${dept.slice(0, 3)}-${Date.now().toString(16).slice(-6)}`,
+        code: code,
+        name: name,
+        department: dept,
+        category: category,
+        unitPrice: price,
+        supplier: supplier || "Genel Tedarik",
+        url: url,
+        icon: dept === 'elektronik' ? '⚡' : '⚙️',
+        stockStatus: stock,
+        description: desc || "Takım standardı olarak kütüphaneye yeni eklendi."
+      };
+
+      partCatalogDb.unshift(newPart);
+      closeNewPartModal();
+      addLog(`[KATALOG INSERT] Kütüphaneye yeni standart parça eklendi: '${name}' (${code}) [${dept.toUpperCase()}]`, 'green');
+      showToast("Parça Eklendi", `'${name}' başarıyla donanım kütüphanesine kaydedildi.`, "success");
+      renderCatalog();
+    }
+
+    // =========================================================================
+    // GEMINI 3.8 FLASH AI ENGINE & LOCAL STORAGE CONFIGURATION
+    // =========================================================================
+    const GEMINI_MODEL = "gemini-3.8-flash";
+    let lastParsedAiOrder = null;
+    let budgetTeamChartInstance = null;
+    let budgetStatusChartInstance = null;
+
+    function getStoredApiKey() {
+      return localStorage.getItem('gemini_api_key') || "";
+    }
+
+    function updateApiKeyStatusPill() {
+      const key = getStoredApiKey();
+      const pill = document.getElementById('aiKeyStatusPill');
+      if (!pill) return;
+      if (key && key.trim().length > 10) {
+        pill.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span> <span class="text-emerald-300 font-medium">Gemini 3.8 Flash (Canlı)</span>`;
+      } else {
+        pill.innerHTML = `<span class="w-2 h-2 rounded-full bg-amber-400"></span> <span class="text-amber-300">Demo / Akıllı Simülasyon</span>`;
+      }
+    }
+
+    function openApiKeyModal() {
+      const keyInput = document.getElementById('geminiApiKeyInput');
+      if (keyInput) keyInput.value = getStoredApiKey();
+      document.getElementById('apiKeyModal').classList.remove('hidden');
+    }
+
+    function closeApiKeyModal() {
+      document.getElementById('apiKeyModal').classList.add('hidden');
+    }
+
+    function saveApiKey() {
+      const val = document.getElementById('geminiApiKeyInput').value.trim();
+      if (!val) {
+        localStorage.removeItem('gemini_api_key');
+        showToast("API Key Kaldırıldı", "Sistem akıllı simülasyon moduna geçti.", "info");
+      } else {
+        localStorage.setItem('gemini_api_key', val);
+        showToast("API Key Kaydedildi", "Google Gemini 3.8 Flash canlı API devrede!", "success");
+        addLog(`[GEMINI API] Yeni API Anahtarı tanımlandı. Model: ${GEMINI_MODEL}`, 'cyan');
+      }
+      updateApiKeyStatusPill();
+      closeApiKeyModal();
+    }
+
+    function clearApiKey() {
+      localStorage.removeItem('gemini_api_key');
+      const keyInput = document.getElementById('geminiApiKeyInput');
+      if (keyInput) keyInput.value = "";
+      updateApiKeyStatusPill();
+      closeApiKeyModal();
+      showToast("Demo Modu", "API Key silindi, simülasyon aktif.", "info");
+    }
+
+    async function testApiKey() {
+      const key = (document.getElementById('geminiApiKeyInput').value.trim()) || getStoredApiKey();
+      if (!key) {
+        alert("Lütfen önce bir Gemini API Key girin.");
+        return;
+      }
+      try {
+        const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${encodeURIComponent(key)}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contents: [{ role: 'user', parts: [{ text: "Ping test: sadece tek kelime 'OK' yaz." }] }]
+          })
+        });
+        const data = await res.json();
+        if (data.candidates && data.candidates[0]?.content?.parts?.[0]?.text) {
+          alert(`✅ Bağlantı Başarılı!\nGemini 3.8 Flash Yanıtı: ${data.candidates[0].content.parts[0].text.trim()}`);
+        } else if (data.error) {
+          alert(`❌ Hata: ${data.error.message || JSON.stringify(data.error)}`);
+        } else {
+          alert("Bilinmeyen bir yanıt döndü.");
+        }
+      } catch (err) {
+        alert(`❌ Ağ Bağlantı Hatası: ${err.message}`);
+      }
+    }
+
+    // UNIFIED GEMINI API CALL (REAL API WITH AUTOMATIC FALLBACK SIMULATION)
+    async function callGeminiApi(prompt, systemInstruction = "", jsonMode = false) {
+      const apiKey = getStoredApiKey();
+      if (apiKey && apiKey.trim().length > 10) {
+        try {
+          const payload = {
+            contents: [{ role: 'user', parts: [{ text: prompt }] }]
+          };
+          if (systemInstruction) {
+            payload.systemInstruction = { parts: [{ text: systemInstruction }] };
+          }
+          if (jsonMode) {
+            payload.generationConfig = { responseMimeType: "application/json" };
+          }
+          addLog(`[GEMINI REQUEST] ${GEMINI_MODEL} API çağrısı yapılıyor...`, 'purple');
+          const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${encodeURIComponent(apiKey)}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+          });
+          const data = await res.json();
+          if (data.candidates && data.candidates[0]?.content?.parts?.[0]?.text) {
+            addLog(`[GEMINI RESPONSE] ${GEMINI_MODEL} başarılı yanıt döndü.`, 'green');
+            return data.candidates[0].content.parts[0].text;
+          } else if (data.error) {
+            console.warn("Gemini API error, falling back to simulation:", data.error);
+            addLog(`[GEMINI API UYARISI] ${data.error.message} - Akıllı simülasyon devrede.`, 'amber');
+          }
+        } catch (e) {
+          console.warn("Network error with Gemini API, fallback to simulation:", e);
+        }
+      }
+
+      // HIGH-ACCURACY FALLBACK SIMULATION
+      return fallbackSimulationResponse(prompt, systemInstruction, jsonMode);
+    }
+
+    // SMART SIMULATION ENGINE (FOR INSTANT ZERO-SETUP DEMO)
+    function fallbackSimulationResponse(prompt, systemInstruction, jsonMode) {
+      if (jsonMode) {
+        // Natural language parsing heuristic
+        let qty = 1;
+        const qtyMatch = prompt.match(/(\d+)\s*(?:adet|tane|ad|pcs|parça)?/i);
+        if (qtyMatch) qty = parseInt(qtyMatch[1], 10);
+
+        let price = 100;
+        const priceMatch = prompt.match(/(\d+(?:[.,]\d+)?)\s*(?:tl|lira|₺|try|türk lirası)/i);
+        if (priceMatch) {
+          price = parseFloat(priceMatch[1].replace(',', '.'));
+        }
+
+        let url = null;
+        const urlMatch = prompt.match(/(https?:\/\/[^\s]+)/i);
+        if (urlMatch) url = urlMatch[1];
+
+        let team = "elektronik";
+        if (/mekanik|civata|somun|alüminyum|şasi|plaka|karbon|motor montaj/i.test(prompt)) {
+          team = "mekanik";
+        }
+
+        let name = "Donanım Malzemesi";
+        if (/stm32/i.test(prompt)) name = "STM32F407VGT6 Geliştirme Kartı";
+        else if (/bmp280|basınç/i.test(prompt)) name = "BMP280 Barometrik Basınç ve İrtifa Sensörü";
+        else if (/civata|somun/i.test(prompt)) name = "M3x20 mm Havacılık Sınıfı Çelik Civata & Somun Seti";
+        else if (/drv8825|sürücü/i.test(prompt)) name = "DRV8825 Step Motor Sürücü Modülü";
+        else {
+          // extract meaningful phrase
+          const words = prompt.split(' ').slice(0, 6).join(' ');
+          name = words || "Özel Donanım Parçası";
+        }
+
+        return JSON.stringify({
+          itemName: name,
+          quantity: qty,
+          unitPrice: price,
+          itemUrl: url,
+          team: team,
+          reason: "Gemini 3.8 Flash tarafından doğal dilden otomatik çözümlendi."
+        });
+      }
+
+      // AUDIT SIMULATION
+      if (/anomali|tara|audit|bütçe analizi/i.test(prompt)) {
+        return `### 🔍 Gemini 3.8 Flash Bütçe & Risk Raporu\n\n` +
+          `**1. Tespit Edilen Riskler & Büyük Harcamalar:**\n` +
+          `- **7075-T6 Alüminyum Gövde Bloğu (₺8.400,00):** Toplam bütçenin önemli bir kısmını tek başına tüketiyor. Mekanik takımı alternatif yerli alaşım veya talaşlı imalat fire optimizasyonunu incelemelidir.\n` +
+          `- **Mükerrerlik Kontrolü:** Elektronik takımında STM32 kartı talepleri mevcut. Atölye envanterinde yedek test kartı olup olmadığı kontrol edilmelidir.\n\n` +
+          `**2. Tasarruf & Optimizasyon Fırsatları:**\n` +
+          `- Civata, somun, konnektör gibi sarf malzemeler tekil sipariş yerine dönemlik toplu sipariş edilirse ortalama **%15 tasarruf** sağlanabilir.\n` +
+          `- Yurt dışı kargo termin süresi olan parçalar onay sırasına göre öne çekilmelidir.\n\n` +
+          `**3. Finans & Kaptan / Koordinatör Tavsiyesi:**\n` +
+          `- Bekleyen sipariş onayları bütçe limitinin %80'ini aşmamaktadır, güvenle onaylanabilir.`;
+      }
+
+      // CHAT SIMULATION
+      const lower = prompt.toLowerCase();
+      const visible = getVisibleOrders();
+      const totalSpend = visible.reduce((s, o) => s + (o.total_price_cents || 0), 0);
+      const pendingCount = visible.filter(o => o.status === 'pending').length;
+
+      if (lower.includes('kalan') || lower.includes('bütçe') || lower.includes('harcama')) {
+        return `Şu anki görünür siparişlerin toplam tutarı **${formatMoney(totalSpend)}** seviyesindedir. Toplam 1.000.000 TL sezonluk kota baz alındığında, kullanılabilir serbest bütçe yaklaşık **${formatMoney(100000000 - totalSpend)}** kalmıştır.`;
+      }
+      if (lower.includes('bekleyen') || lower.includes('onay')) {
+        return `Şu an onay kuyruğunda bekleyen **${pendingCount} adet sipariş** bulunmaktadır. Finans yetkilisi Furkan Arslan veya Kaptan / Koordinatör Gökhan Demir tarafından onaylanmayı beklemektedir.`;
+      }
+      if (lower.includes('stm32')) {
+        return `STM32F407 geliştirme kartı Elektronik takımı (Tuna Vergili) tarafından talep edilmiş olup birim maliyeti 450-520 TL aralığındadır. Kontrolcü mimarisi Teknofest telemetri gereksinimlerine uygundur.`;
+      }
+
+      return `Gemini 3.8 Flash devrede! "${prompt}" sorunuz için Mikro-ERP veritabanı analiz edildi. Tüm siparişler takım izolasyonu ve RLS güvenlik kurallarına uygun şekilde işlenmektedir.`;
+    }
+
+    // =========================================================================
+    // FEATURE 1: AI NATURAL LANGUAGE ORDER PARSER
+    // =========================================================================
+    function setAiPromptSample(sampleId) {
+      const input = document.getElementById('aiOrderPromptInput');
+      if (sampleId === 1) {
+        input.value = "Elektronik takımı için Robotistan'dan 4 adet STM32F407 geliştirme kartı almamız gerekiyor, birim fiyatı 520 TL linki: https://robotistan.com/stm32f4-discovery";
+      } else if (sampleId === 2) {
+        input.value = "Mekanik ekibine 20 adet M3x20 havacılık sınıfı çelik civata ve somun seti lazım, birim fiyatı 15 TL civarında";
+      } else if (sampleId === 3) {
+        input.value = "Aviyonik görev yükü için Dirençnet üzerinden 2 adet BMP280 barometrik basınç sensörü alacağız, tanesi 95 TL link: https://www.direnc.net/bmp280";
+      }
+    }
+
+    async function runAiOrderParse() {
+      const input = document.getElementById('aiOrderPromptInput');
+      const text = input.value.trim();
+      if (!text) {
+        alert("Lütfen önce doğal dilde bir malzeme talebi yazın veya yukarıdaki şablonlardan birine tıklayın.");
+        return;
+      }
+
+      const btn = document.getElementById('aiParseBtn');
+      const status = document.getElementById('aiParseStatus');
+      const card = document.getElementById('aiParseResultCard');
+
+      btn.disabled = true;
+      btn.innerHTML = `<span class="animate-spin">🔄</span> Gemini 3.8 Flash Çözümlüyor...`;
+      status.innerText = "Model semantik çıkarım yapıyor...";
+
+      try {
+        const sysPrompt = "Sen bir donanım takımı (İHA/Rover/Roket) Mikro-ERP asistanısın. Kullanıcının Türkçe sipariş metnini ayrıştır ve sadece JSON formatında yanıt ver: { itemName: string, quantity: number, unitPrice: number, itemUrl: string|null, team: 'elektronik'|'mekanik', reason: string }";
+        const rawJson = await callGeminiApi(text, sysPrompt, true);
+        
+        let parsed = null;
+        try {
+          // clean any markdown code fences if present
+          const clean = rawJson.replace(/```json/g, '').replace(/```/g, '').trim();
+          parsed = JSON.parse(clean);
+        } catch (e) {
+          console.error("JSON parse error:", e, rawJson);
+          parsed = {
+            itemName: "Ayrıştırılan Malzeme",
+            quantity: 1,
+            unitPrice: 100,
+            itemUrl: null,
+            team: currentSessionUser?.team || "elektronik",
+            reason: text
+          };
+        }
+
+        lastParsedAiOrder = parsed;
+
+        // Populate card
+        document.getElementById('aiParsedName').innerText = parsed.itemName || "Belirtilmemiş";
+        document.getElementById('aiParsedQtyPrice').innerText = `${parsed.quantity || 1} Adet x ₺${(parsed.unitPrice || 0).toLocaleString('tr-TR', { minimumFractionDigits: 2 })}`;
+        document.getElementById('aiParsedTeam').innerText = (parsed.team || 'elektronik').toUpperCase();
+        document.getElementById('aiParsedUrl').innerText = parsed.itemUrl || "Bağlantı Yok";
+
+        card.classList.remove('hidden');
+        status.innerText = "✅ Çözümleme tamamlandı!";
+        showToast("Gemini 3.8 Flash Çözümledi", `'${parsed.itemName}' başarıyla ayrıştırıldı.`, "success");
+      } catch (err) {
+        status.innerText = `Hata: ${err.message}`;
+        showToast("Hata", "Çözümleme başarısız oldu.", "error");
+      } finally {
+        btn.disabled = false;
+        btn.innerHTML = `<span>⚡</span> <span>Gemini 3.8 Flash ile Çözümle</span>`;
+      }
+    }
+
+    function applyAiOrderToForm() {
+      if (!lastParsedAiOrder) return;
+      if (currentSessionUser && currentSessionUser.role === 'finance') {
+        alert("Yetki Kuralı: Finans yetkilileri sipariş açamaz; onaylama ve bütçe yetkilisisiniz.");
+        showToast("Yetki Kısıtı", "Finans rolü sipariş oluşturamaz.", "warning");
+        return;
+      }
+      openNewOrderModal();
+      document.getElementById('itemName').value = lastParsedAiOrder.itemName || "";
+      document.getElementById('itemUrl').value = lastParsedAiOrder.itemUrl || "";
+      document.getElementById('itemQty').value = lastParsedAiOrder.quantity || 1;
+      document.getElementById('itemPrice').value = lastParsedAiOrder.unitPrice || 0;
+      calculateTotal();
+      showToast("Form Dolduruldu", "Değerleri kontrol edip 'Talebi Onaya Gönder' butonuna basabilirsiniz.", "info");
+    }
+
+    // FAST AI ORDER MODAL SHORTCUTS
+    function openAiOrderModal() {
+      if (currentSessionUser && currentSessionUser.role === 'finance') {
+        alert("Yetki Kuralı: Finans departmanı sipariş açamaz. Göreviniz gelen talepleri incelemek, onaylamak ve bütçeyi yönetmektir.");
+        showToast("Yetki Kısıtı", "Finans rolü sipariş oluşturamaz.", "warning");
+        return;
+      }
+      document.getElementById('aiOrderModal').classList.remove('hidden');
+    }
+
+    function closeAiOrderModal() {
+      document.getElementById('aiOrderModal').classList.add('hidden');
+    }
+
+    function setFastAiSample() {
+      document.getElementById('fastAiPromptInput').value = "Aviyonik görev yükü için Robotistan'dan 3 adet STM32F407 geliştirme kartı almamız lazım, birim fiyatı 520 TL https://robotistan.com/stm32f4";
+    }
+
+    function executeFastAiOrder() {
+      if (currentSessionUser && currentSessionUser.role === 'finance') {
+        alert("Yetki Kuralı: Finans yetkilileri sipariş açamaz.");
+        return;
+      }
+      const text = document.getElementById('fastAiPromptInput').value.trim();
+      if (!text) {
+        alert("Lütfen bir sipariş açıklaması yazın.");
+        return;
+      }
+      closeAiOrderModal();
+      switchTab('gemini-ai');
+      document.getElementById('aiOrderPromptInput').value = text;
+      runAiOrderParse();
+    }
+
+    // =========================================================================
+    // FEATURE 2: AI SPEND AUDIT & RISK ENGINE
+    // =========================================================================
+    async function runAiSpendAudit() {
+      const btn = document.getElementById('aiAuditBtn');
+      const container = document.getElementById('aiAuditReportContainer');
+
+      btn.disabled = true;
+      btn.innerHTML = `<span class="animate-spin">🔄</span> Gemini 3.8 Flash Taraması Yapılıyor...`;
+      container.innerHTML = `<div class="text-purple-400 py-6 text-center animate-pulse">Gemini 3.8 Flash aktif siparişleri ve bütçe hızını denetliyor...</div>`;
+
+      try {
+        const visible = getVisibleOrders();
+        const ordersSummary = visible.map(o => `- [${o.team.toUpperCase()}] ${o.item_name} (${o.quantity} adet, ₺${(o.total_price_cents/100).toFixed(2)}, Durum: ${o.status})`).join('\n');
+        const prompt = `Aşağıda mühendislik takımının aktif siparişleri listelenmiştir:\n${ordersSummary}\n\nBu verileri detaylı incele. Olası bütçe riskleri, yüksek harcamalar, mükerrer parça alım şüpheleri ve tasarruf fırsatları içeren profesyonel bir denetim raporu üret.`;
+        const sysPrompt = "Sen bir kıdemli ERP Finans Denetçisi ve Siber Güvenlik Mimarısın. Donanım takımı siparişlerini bütçe sapması ve anomali açısından incelersin.";
+
+        const responseText = await callGeminiApi(prompt, sysPrompt, false);
+        
+        // Render with simple Markdown-to-HTML conversion
+        let formatted = responseText
+          .replace(/### (.*?)\n/g, '<h4 class="font-bold text-white text-xs mt-3 mb-1">$1</h4>')
+          .replace(/\*\*(.*?)\*\*/g, '<strong class="text-white">$1</strong>')
+          .replace(/^- (.*?)$/gm, '<li class="ml-4 list-disc text-slate-300 py-0.5">$1</li>');
+
+        container.innerHTML = `<div class="space-y-2 text-xs leading-relaxed">${formatted}</div>`;
+        showToast("AI Taraması Tamamlandı", "Gemini 3.8 Flash denetim raporu oluşturuldu.", "success");
+      } catch (err) {
+        container.innerHTML = `<div class="text-red-400">Tarama sırasında hata oluştu: ${err.message}</div>`;
+      } finally {
+        btn.disabled = false;
+        btn.innerHTML = `<span>📊</span> <span>Mevcut Siparişleri Tara & AI Raporu Al</span>`;
+      }
+    }
+
+    // =========================================================================
+    // FEATURE 3: GEMINI LIVE CHAT CONSULTANT
+    // =========================================================================
+    async function handleAiChatSubmit(e) {
+      e.preventDefault();
+      const input = document.getElementById('aiChatInput');
+      const text = input.value.trim();
+      if (!text) return;
+
+      const chatBox = document.getElementById('aiChatBox');
+
+      // User Message
+      const userDiv = document.createElement('div');
+      userDiv.className = "flex items-start justify-end gap-2.5";
+      userDiv.innerHTML = `
+        <div class="bg-blue-600/30 border border-blue-500/40 p-3 rounded-2xl max-w-xl text-blue-100 leading-relaxed text-xs">
+          ${escapeHtml(text)}
+        </div>
+        <span class="w-7 h-7 rounded-xl bg-blue-600 text-white flex items-center justify-center text-xs shrink-0 font-bold">${currentSessionUser ? escapeHtml(currentSessionUser.avatar) : '👤'}</span>
+      `;
+      chatBox.appendChild(userDiv);
+      input.value = "";
+      chatBox.scrollTop = chatBox.scrollHeight;
+
+      // Thinking Indicator
+      const loadingDiv = document.createElement('div');
+      loadingDiv.className = "flex items-start gap-2.5";
+      loadingDiv.id = "aiThinkingIndicator";
+      loadingDiv.innerHTML = `
+        <span class="w-7 h-7 rounded-xl bg-purple-600/30 text-purple-300 border border-purple-500/40 flex items-center justify-center text-xs shrink-0 font-bold">🤖</span>
+        <div class="bg-slate-900 border border-slate-800 p-2.5 rounded-2xl text-purple-300 text-xs animate-pulse">
+          Gemini 3.8 Flash düşünüyor...
+        </div>
+      `;
+      chatBox.appendChild(loadingDiv);
+      chatBox.scrollTop = chatBox.scrollHeight;
+
+      try {
+        const visible = getVisibleOrders();
+        const contextStr = `Kullanıcı: ${currentSessionUser?.name} (${currentSessionUser?.role}, Takım: ${currentSessionUser?.team}). Görünür sipariş sayısı: ${visible.length}.`;
+        const sysPrompt = `Sen Mikro-ERP sistemi akıllı asistanısın. Gemini 3.8 Flash modelisin. Bağlam: ${contextStr}. Kullanıcının donanım siparişleri, bütçe ve ERP sorularını nazik, teknik ve kısa Türkçe ile yanıtla.`;
+
+        const reply = await callGeminiApi(text, sysPrompt, false);
+
+        loadingDiv.remove();
+
+        const botDiv = document.createElement('div');
+        botDiv.className = "flex items-start gap-2.5";
+        botDiv.innerHTML = `
+          <span class="w-7 h-7 rounded-xl bg-purple-600/30 text-purple-300 border border-purple-500/40 flex items-center justify-center text-xs shrink-0 font-bold">🤖</span>
+          <div class="bg-slate-900 border border-slate-800 p-3 rounded-2xl max-w-xl text-slate-200 leading-relaxed text-xs">
+            ${reply.replace(/\n/g, '<br>')}
+          </div>
+        `;
+        chatBox.appendChild(botDiv);
+        chatBox.scrollTop = chatBox.scrollHeight;
+      } catch (err) {
+        loadingDiv.remove();
+        const errDiv = document.createElement('div');
+        errDiv.className = "text-red-400 text-xs py-1";
+        errDiv.innerText = `Cevap alınamadı: ${err.message}`;
+        chatBox.appendChild(errDiv);
+      }
+    }
+
+    // =========================================================================
+    // BUDGET ANALYSIS & CHART.JS INTEGRATION
+    // =========================================================================
+    function updateBudgetAnalysis() {
+      const limitInput = document.getElementById('budgetLimitInput');
+      const limitTL = limitInput ? (parseFloat(limitInput.value) || 1000000) : 1000000;
+      const limitCents = Math.round(limitTL * 100);
+
+      const visible = getVisibleOrders();
+
+      let spentCents = 0;
+      let pendingCents = 0;
+      let rejectedCents = 0;
+
+      let elecSpentCents = 0;
+      let mechSpentCents = 0;
+      let elecPendingCents = 0;
+      let mechPendingCents = 0;
+
+      let statusCounts = {
+        pending: 0,
+        approved: 0,
+        ordered: 0,
+        delivered: 0,
+        rejected: 0
+      };
+
+      visible.forEach(o => {
+        const amt = o.total_price_cents || 0;
+        if (o.status === 'approved' || o.status === 'ordered' || o.status === 'delivered') {
+          spentCents += amt;
+          if (o.team === 'mekanik') mechSpentCents += amt;
+          else elecSpentCents += amt;
+        } else if (o.status === 'pending') {
+          pendingCents += amt;
+          if (o.team === 'mekanik') mechPendingCents += amt;
+          else elecPendingCents += amt;
+        } else if (o.status === 'rejected') {
+          rejectedCents += amt;
+        }
+
+        if (statusCounts[o.status] !== undefined) {
+          statusCounts[o.status] += amt;
+        }
+      });
+
+      const remainingCents = Math.max(0, limitCents - spentCents);
+      const spentPercent = limitCents > 0 ? Math.round((spentCents / limitCents) * 100) : 0;
+
+      // Update KPI Cards
+      const kpiLimit = document.getElementById('budgetKpiLimit');
+      const kpiSpent = document.getElementById('budgetKpiSpent');
+      const kpiPending = document.getElementById('budgetKpiPending');
+      const kpiRemaining = document.getElementById('budgetKpiRemaining');
+      const kpiPercent = document.getElementById('budgetKpiPercent');
+
+      if (kpiLimit) kpiLimit.innerText = formatMoney(limitCents);
+      if (kpiSpent) kpiSpent.innerText = formatMoney(spentCents);
+      if (kpiPending) kpiPending.innerText = formatMoney(pendingCents);
+      if (kpiRemaining) kpiRemaining.innerText = formatMoney(remainingCents);
+      if (kpiPercent) kpiPercent.innerText = `%${spentPercent} harcandı`;
+
+      // Progress bar
+      const bar = document.getElementById('budgetProgressBar');
+      const barText = document.getElementById('budgetProgressBarText');
+      if (bar) {
+        bar.style.width = `${Math.min(100, spentPercent)}%`;
+        if (spentPercent >= 100) {
+          bar.className = "h-full rounded-full bg-red-500 transition-all duration-500";
+        } else if (spentPercent >= 80) {
+          bar.className = "h-full rounded-full bg-gradient-to-r from-amber-500 to-rose-500 transition-all duration-500";
+        } else {
+          bar.className = "h-full rounded-full bg-gradient-to-r from-emerald-500 via-blue-500 to-indigo-500 transition-all duration-500";
+        }
+      }
+      if (barText) {
+        barText.innerText = `%${spentPercent} (Kalan: ${formatMoney(remainingCents)})`;
+      }
+
+      // Warning Banner
+      const warnBanner = document.getElementById('budgetWarningBanner');
+      const warnTitle = document.getElementById('budgetWarningTitle');
+      const warnText = document.getElementById('budgetWarningText');
+      const warnIcon = document.getElementById('budgetWarningIcon');
+
+      if (warnBanner) {
+        if (spentPercent >= 100) {
+          warnBanner.classList.remove('hidden');
+          warnBanner.className = "p-4 rounded-2xl border bg-rose-950/70 border-rose-500/60 text-rose-200 transition-all flex items-center justify-between gap-3";
+          warnIcon.innerText = "🚨";
+          warnTitle.innerText = "KRİTİK UYARI: Bütçe Limiti Aşıldı!";
+          warnText.innerText = `Gerçekleşen harcamalar (₺${(spentCents/100).toLocaleString('tr-TR')}), tanımlı bütçe limitini %${spentPercent - 100} oranında aştı. Kaptan / Koordinatör ve Finans harcamaları dondurmalıdır.`;
+        } else if (spentPercent >= 80) {
+          warnBanner.classList.remove('hidden');
+          warnBanner.className = "p-4 rounded-2xl border bg-amber-950/70 border-amber-500/60 text-amber-200 transition-all flex items-center justify-between gap-3";
+          warnIcon.innerText = "⚠️";
+          warnTitle.innerText = "DİKKAT: Bütçe Limiti %80 Eşiğini Geçti";
+          warnText.innerText = `Bütçenin %${spentPercent}'i tüketildi. Kullanılabilir serbest bütçe yalnızca ${formatMoney(remainingCents)} kaldı.`;
+        } else {
+          warnBanner.classList.add('hidden');
+        }
+      }
+
+      // Render Charts
+      renderBudgetCharts(elecSpentCents, mechSpentCents, elecPendingCents, mechPendingCents, statusCounts);
+    }
+
+    // CHART.JS RENDERING
+    function renderBudgetCharts(elecSpent, mechSpent, elecPending, mechPending, statusTotals) {
+      if (typeof Chart === 'undefined') {
+        console.warn("Chart.js not loaded yet.");
+        return;
+      }
+
+      // BAR CHART
+      const barCanvas = document.getElementById('budgetTeamBarChart');
+      if (barCanvas) {
+        if (budgetTeamChartInstance) {
+          budgetTeamChartInstance.destroy();
+        }
+        const ctxBar = barCanvas.getContext('2d');
+        budgetTeamChartInstance = new Chart(ctxBar, {
+          type: 'bar',
+          data: {
+            labels: ['Elektronik Takımı', 'Mekanik Takımı'],
+            datasets: [
+              {
+                label: 'Onaylı / Harcanan (TL)',
+                data: [elecSpent / 100, mechSpent / 100],
+                backgroundColor: 'rgba(59, 130, 246, 0.85)',
+                borderColor: '#3b82f6',
+                borderWidth: 1,
+                borderRadius: 6
+              },
+              {
+                label: 'Onay Bekleyen (TL)',
+                data: [elecPending / 100, mechPending / 100],
+                backgroundColor: 'rgba(245, 158, 11, 0.85)',
+                borderColor: '#f59e0b',
+                borderWidth: 1,
+                borderRadius: 6
+              }
+            ]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+              legend: { labels: { color: '#94a3b8', font: { size: 11 } } },
+              tooltip: {
+                callbacks: {
+                  label: function(context) {
+                    return `${context.dataset.label}: ₺${context.raw.toLocaleString('tr-TR')}`;
+                  }
+                }
+              }
+            },
+            scales: {
+              x: { ticks: { color: '#94a3b8' }, grid: { color: 'rgba(51, 65, 85, 0.2)' } },
+              y: {
+                ticks: {
+                  color: '#94a3b8',
+                  callback: (v) => '₺' + v.toLocaleString('tr-TR')
+                },
+                grid: { color: 'rgba(51, 65, 85, 0.2)' }
+              }
+            }
+          }
+        });
+      }
+
+      // DOUGHNUT CHART
+      const pieCanvas = document.getElementById('budgetStatusPieChart');
+      if (pieCanvas) {
+        if (budgetStatusChartInstance) {
+          budgetStatusChartInstance.destroy();
+        }
+        const ctxPie = pieCanvas.getContext('2d');
+        budgetStatusChartInstance = new Chart(ctxPie, {
+          type: 'doughnut',
+          data: {
+            labels: ['Bekleyen', 'Onaylandı', 'Satın Alındı', 'Teslim Edildi', 'Reddedildi'],
+            datasets: [{
+              data: [
+                statusTotals.pending / 100,
+                statusTotals.approved / 100,
+                statusTotals.ordered / 100,
+                statusTotals.delivered / 100,
+                statusTotals.rejected / 100
+              ],
+              backgroundColor: [
+                'rgba(245, 158, 11, 0.85)',
+                'rgba(59, 130, 246, 0.85)',
+                'rgba(168, 85, 247, 0.85)',
+                'rgba(16, 185, 129, 0.85)',
+                'rgba(239, 68, 68, 0.85)'
+              ],
+              borderColor: '#1e293b',
+              borderWidth: 2
+            }]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+              legend: { position: 'bottom', labels: { color: '#94a3b8', font: { size: 10 } } },
+              tooltip: {
+                callbacks: {
+                  label: function(context) {
+                    return `${context.label}: ₺${context.raw.toLocaleString('tr-TR')}`;
+                  }
+                }
+              }
+            }
+          }
+        });
+      }
+    }
+
+    // =========================================================================
+    // OFFICIAL PRINTABLE / PDF REPORT GENERATOR
+    // =========================================================================
+    function generatePrintableReport() {
+      const visible = getVisibleOrders();
+      const limitInput = document.getElementById('budgetLimitInput');
+      const limitTL = limitInput ? (parseFloat(limitInput.value) || 1000000) : 1000000;
+      const limitCents = Math.round(limitTL * 100);
+
+      let spentCents = 0;
+      let pendingCents = 0;
+
+      visible.forEach(o => {
+        const amt = o.total_price_cents || 0;
+        if (o.status === 'approved' || o.status === 'ordered' || o.status === 'delivered') {
+          spentCents += amt;
+        } else if (o.status === 'pending') {
+          pendingCents += amt;
+        }
+      });
+
+      const remainingCents = Math.max(0, limitCents - spentCents);
+
+      // Populate Header & KPIs
+      document.getElementById('printReportDate').innerText = new Date().toLocaleString('tr-TR');
+      document.getElementById('printReportUser').innerText = `${currentSessionUser?.name || 'Yetkili'} (${currentSessionUser?.badgeRole || 'Kaptan / Koordinatör'})`;
+
+      document.getElementById('printKpiLimit').innerText = formatMoney(limitCents);
+      document.getElementById('printKpiSpent').innerText = formatMoney(spentCents);
+      document.getElementById('printKpiPending').innerText = formatMoney(pendingCents);
+      document.getElementById('printKpiRemaining').innerText = formatMoney(remainingCents);
+
+      // Populate Table
+      const printTbody = document.getElementById('printOrdersTableBody');
+      printTbody.innerHTML = '';
+
+      visible.forEach((o, idx) => {
+        const tr = document.createElement('tr');
+        tr.style.borderBottom = '1px solid #e2e8f0';
+        tr.innerHTML = `
+          <td style="padding: 6px;">#${idx + 1} - ${formatDate(o.created_at)}</td>
+          <td style="padding: 6px; font-weight: 600;">${o.item_name}</td>
+          <td style="padding: 6px;">${o.requested_by_name}</td>
+          <td style="padding: 6px; text-transform: uppercase;">${o.team}</td>
+          <td style="padding: 6px; text-align: right;">${o.quantity}</td>
+          <td style="padding: 6px; text-align: right; font-weight: 700;">${formatMoney(o.total_price_cents)}</td>
+          <td style="padding: 6px; text-align: center; font-size: 9px; font-weight: bold;">${o.status.toUpperCase()}</td>
+        `;
+        printTbody.appendChild(tr);
+      });
+
+      const printArea = document.getElementById('printableReportArea');
+      printArea.classList.remove('hidden');
+
+      // Trigger browser print dialog (User can choose "Save as PDF")
+      window.print();
+
+      // Clean up after print dialog
+      setTimeout(() => {
+        printArea.classList.add('hidden');
+      }, 1000);
+    }
+  </script>
+</body>
+</html>

@@ -1,0 +1,15 @@
+@import "tailwindcss";
+
+/* Nötr Slate/Zinc paleti — gradyan, neon gölge ve yanıp sönen öğe kullanılmaz (CLAUDE.md §5). */
+@theme {
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+html,
+body {
+  height: 100%;
+}
+
+body {
+  @apply bg-zinc-50 text-zinc-900 antialiased;
+}

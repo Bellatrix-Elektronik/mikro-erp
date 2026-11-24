@@ -1,0 +1,54 @@
+# Dependencies
+node_modules/
+.pnp
+.pnp.js
+
+# Next.js / Build outputs
+.next/
+out/
+build/
+dist/
+
+# Environment variables (NEVER commit secrets)
+.env
+.env.local
+.env.development.local
+.env.test.local
+.env.production.local
+
+# IDE & OS artifacts
+.vs/
+.vscode/
+.idea/
+*.suo
+*.user
+*.sln.docstates
+Thumbs.db
+.DS_Store
+
+# Temporary & test artifacts
+test_write.txt
+*.log
+
+# Next.js / TypeScript
+next-env.d.ts
+*.tsbuildinfo
+
+# Claude Code yerel ayarlari
+.claude/settings.local.json
+
+# Arsivlenen C++ backend (repoya alinmiyor)
+src/*.cpp
+src/db/
+src/repositories/
+src/services/
+include/
+tests/
+CMakeLists.txt
+CMakePresets.json
+vcpkg.json
+Dockerfile
+docker-compose.yml
+
+# Yazdirilabilir sunum
+sunum_print.html
