@@ -11,7 +11,7 @@ export default async function DashboardLayout({ children }: { children: ReactNod
 
   return (
     <div className="flex min-h-full">
-      <aside className="w-56 shrink-0 border-r border-zinc-200 bg-white">
+      <aside className="w-56 shrink-0 border-r border-zinc-200 bg-white print:hidden">
         <div className="border-b border-zinc-200 px-4 py-3">
           <span className="text-sm font-semibold">Mikro-ERP</span>
         </div>
@@ -19,7 +19,7 @@ export default async function DashboardLayout({ children }: { children: ReactNod
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex items-center justify-end gap-4 border-b border-zinc-200 bg-white px-6 py-2.5">
+        <header className="flex items-center justify-end gap-4 border-b border-zinc-200 bg-white px-6 py-2.5 print:hidden">
           <div className="text-right">
             <div className="text-sm font-medium">{profile.full_name || profile.email}</div>
             <div className="text-xs text-zinc-500">
@@ -38,7 +38,7 @@ export default async function DashboardLayout({ children }: { children: ReactNod
             </button>
           </form>
         </header>
-        <main className="flex-1 p-6">{children}</main>
+        <main className="flex-1 p-6 print:p-0">{children}</main>
       </div>
     </div>
   );
