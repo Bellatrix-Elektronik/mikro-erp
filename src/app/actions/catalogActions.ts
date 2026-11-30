@@ -141,9 +141,69 @@ export async function orderFromPart(partId: string, quantity: number): Promise<C
     quantity,
     total_price_cents: total,
     team: part.department,
+    part_id: partId,
   });
   if (error) return { ok: false, error: toMessage(error) };
 
   revalidatePath("/", "layout"); // Siparişler, Beni Bekleyenler ve menü sayacı birlikte yenilenir
   return { ok: true };
+}
+
+export interface PartPricePoint {
+  at: string;
+  unit_price_cents: number;
+  supplier: string | null;
+}
+
+export interface PartPurchase {
+  id: string;
+  at: string;
+  status: "approved" | "ordered" | "delivered";
+  quantity: number;
+  unit_price_cents: number;
+}
+
+export interface PartHistoryResult {
+  ok: boolean;
+  error?: string;
+  reference?: PartPricePoint[];
+  purchases?: PartPurchase[];
+}
+
+/**
+ * Parçanın referans fiyat geçmişi ve bu parçaya bağlı onaylanmış siparişlerdeki gerçek birim fiyatlar.
+ * İkisi de RLS ile süzülür: mühendis yalnızca kendi departmanının parçalarını ve siparişlerini görür.
+ */
+export async function getPartHistory(partId: string): Promise<PartHistoryResult> {
+  const supabase = await createClient();
+  const [historyRes, ordersRes] = await Promise.all([
+    supabase
+      .from("part_price_history")
+      .select("unit_price_cents, supplier, changed_at")
+      .eq("part_id", partId)
+      .order("changed_at", { ascending: false })
+      .limit(50),
+    supabase
+      .from("orders")
+      .select("id, status, quantity, total_price_cents, created_at, finance_approved_at, ordered_at")
+      .eq("part_id", partId)
+      .in("status", ["approved", "ordered", "delivered"])
+      .order("created_at", { ascending: false })
+      .limit(50),
+  ]);
+  if (historyRes.error) return { ok: false, error: toMessage(historyRes.error) };
+  if (ordersRes.error) return { ok: false, error: toMessage(ordersRes.error) };
+
+  return {
+    ok: true,
+    reference: historyRes.data.map((h) => ({ at: h.changed_at, unit_price_cents: h.unit_price_cents, supplier: h.supplier })),
+    purchases: ordersRes.data.map((o) => ({
+      id: o.id,
+      // Gerçek fiyat satın almada kesinleşir; henüz alınmadıysa onay tarihi gösterilir.
+      at: o.ordered_at ?? o.finance_approved_at ?? o.created_at,
+      status: o.status as PartPurchase["status"],
+      quantity: o.quantity,
+      unit_price_cents: Math.round(o.total_price_cents / o.quantity),
+    })),
+  };
 }

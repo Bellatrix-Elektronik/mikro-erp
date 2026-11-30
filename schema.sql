@@ -1,6 +1,6 @@
 -- ============================================================================
 -- MIKRO-ERP POSTGRESQL & SUPABASE PRODUCTION ŞEMASI
--- Sürüm: 3.3.0 (Sipariş gerekçesi/ihtiyaç tarihi/öncelik, Kilitli bütçe tavanı, Kaptan kendi siparişini onaylayabilir, requested_role/requested_team, Supabase-güvenli auth shim)
+-- Sürüm: 3.4.0 (Siparişin katalog parçasına bağlanması ve parça fiyat geçmişi, Sipariş gerekçesi/ihtiyaç tarihi/öncelik, Kilitli bütçe tavanı, Kaptan kendi siparişini onaylayabilir, requested_role/requested_team, Supabase-güvenli auth shim)
 -- ============================================================================
 
 CREATE EXTENSION IF NOT EXISTS "pgcrypto";
@@ -251,6 +251,28 @@ INSERT INTO public.budget_settings (id, season_name, total_limit_cents)
 VALUES (1, '2026-2027 Sezonu', 100000000)
 ON CONFLICT (id) DO NOTHING;
 
+-- 6.1. Siparişin katalog parçasına bağlantısı (katalogdan açılan siparişlerde dolu).
+-- Gerçekleşen alım fiyatları bu bağlantıyla parça bazında izlenir. Parça silinirse sipariş kalır, bağlantı boşalır.
+ALTER TABLE public.orders ADD COLUMN IF NOT EXISTS part_id UUID REFERENCES public.parts(id) ON DELETE SET NULL;
+CREATE INDEX IF NOT EXISTS idx_orders_part_id ON public.orders (part_id) WHERE part_id IS NOT NULL;
+
+-- 6.2. Parça referans fiyat geçmişi: her ekleme ve fiyat/tedarikçi değişikliği trigger ile kaydedilir (salt okunur).
+CREATE TABLE IF NOT EXISTS public.part_price_history (
+    id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    part_id UUID NOT NULL REFERENCES public.parts(id) ON DELETE CASCADE,
+    unit_price_cents BIGINT NOT NULL CHECK (unit_price_cents > 0),
+    supplier VARCHAR(150),
+    changed_by UUID REFERENCES public.users(id),
+    changed_at TIMESTAMPTZ DEFAULT now() NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_part_price_history_part ON public.part_price_history (part_id, changed_at DESC);
+
+-- Geçmişi olmayan mevcut parçalar için başlangıç kaydı (bir kez çalışır, tekrar çalıştırmada eklemez).
+INSERT INTO public.part_price_history (part_id, unit_price_cents, supplier, changed_by, changed_at)
+SELECT p.id, p.unit_price_cents, p.supplier, p.created_by, p.created_at
+FROM public.parts p
+WHERE NOT EXISTS (SELECT 1 FROM public.part_price_history h WHERE h.part_id = p.id);
+
 -- ============================================================================
 -- 7. TRIGGERLAR: GÜVENLİK, SENKRONİZASYON VE DURUM MAKİNESİ
 -- ============================================================================
@@ -418,6 +440,14 @@ BEGIN
       USING ERRCODE = 'check_violation';
   END IF;
 
+  -- Katalog bağlantısı yalnızca siparişin departmanına ait bir parçaya kurulabilir.
+  IF NEW.part_id IS NOT NULL AND NOT EXISTS (
+    SELECT 1 FROM public.parts WHERE id = NEW.part_id AND department = NEW.team
+  ) THEN
+    RAISE EXCEPTION 'Bağlanan katalog parçası bulunamadı veya siparişin departmanına ait değil.'
+      USING ERRCODE = 'check_violation';
+  END IF;
+
   NEW.id := gen_random_uuid();
   NEW.status := 'pending'::public.order_status;
   NEW.created_at := now();
@@ -500,6 +530,7 @@ BEGIN
   -- İstemcinin doğrudan manipülasyonunu engellemek için id, departman, oluşturulma tarihi ve zaman damgalarını koru
   NEW.id := OLD.id;
   NEW.team := OLD.team;
+  NEW.part_id := OLD.part_id;
   NEW.created_at := OLD.created_at;
   NEW.finance_approved_at := OLD.finance_approved_at;
   NEW.ordered_at := OLD.ordered_at;
@@ -668,6 +699,29 @@ CREATE TRIGGER trg_budget_settings_guard
   BEFORE UPDATE ON public.budget_settings
   FOR EACH ROW EXECUTE FUNCTION public.trg_budget_settings_guard();
 
+-- 7.5b. AFTER INSERT/UPDATE Trigger: Parça Referans Fiyat Geçmişi
+CREATE OR REPLACE FUNCTION public.trg_parts_price_history()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+BEGIN
+  IF TG_OP = 'INSERT'
+     OR NEW.unit_price_cents IS DISTINCT FROM OLD.unit_price_cents
+     OR NEW.supplier IS DISTINCT FROM OLD.supplier THEN
+    INSERT INTO public.part_price_history (part_id, unit_price_cents, supplier, changed_by)
+    VALUES (NEW.id, NEW.unit_price_cents, NEW.supplier, (SELECT auth.uid()));
+  END IF;
+  RETURN NULL;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_parts_price_history ON public.parts;
+CREATE TRIGGER trg_parts_price_history
+  AFTER INSERT OR UPDATE OF unit_price_cents, supplier ON public.parts
+  FOR EACH ROW EXECUTE FUNCTION public.trg_parts_price_history();
+
 -- 7.6. Sipariş Talep Edenlerinin ve Onaylayanlarının Görünen Adları
 -- Mühendis, kendi departmanı adına Kaptanın açtığı siparişi ve Finans/Kaptan onayını görür ama
 -- users RLS'i gereği o kişilerin satırını okuyamaz. Bu fonksiyon yalnızca çağıranın
@@ -690,6 +744,18 @@ $$;
 REVOKE ALL ON FUNCTION public.order_requester_names() FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.order_requester_names() TO authenticated, service_role;
 
+-- 7.7. Tek seferlik geriye dönük bağlama: katalogdan açılmış eski siparişler ("KOD — Ad" adlı) parçaya bağlanır.
+-- part_id durum makinesinde kilitli olduğundan trigger yalnızca bu güncelleme süresince devre dışı bırakılır.
+-- Tekrar çalıştırmada yalnızca part_id'si boş eşleşen satırlara dokunur.
+ALTER TABLE public.orders DISABLE TRIGGER trg_orders_state_machine_before_update;
+UPDATE public.orders o
+SET part_id = p.id
+FROM public.parts p
+WHERE o.part_id IS NULL
+  AND o.team = p.department
+  AND o.item_name = left(p.code || ' — ' || p.name, 255);
+ALTER TABLE public.orders ENABLE TRIGGER trg_orders_state_machine_before_update;
+
 -- ============================================================================
 -- 8. ROW LEVEL SECURITY (RLS) POLİTİKALARI VE FORCE RLS
 -- ============================================================================
@@ -698,12 +764,14 @@ ALTER TABLE public.users ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.orders ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.parts ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.budget_settings ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.part_price_history ENABLE ROW LEVEL SECURITY;
 
 -- Tablo sahiplerinin dahi RLS'i istem dışı atlamaması için FORCE RLS
 ALTER TABLE public.users FORCE ROW LEVEL SECURITY;
 ALTER TABLE public.orders FORCE ROW LEVEL SECURITY;
 ALTER TABLE public.parts FORCE ROW LEVEL SECURITY;
 ALTER TABLE public.budget_settings FORCE ROW LEVEL SECURITY;
+ALTER TABLE public.part_price_history FORCE ROW LEVEL SECURITY;
 
 -- 8.1. USERS POLİTİKASI
 DROP POLICY IF EXISTS "users_select_policy" ON public.users;
@@ -813,6 +881,21 @@ CREATE POLICY "parts_update_policy"
   USING ((SELECT public.is_finance()))
   WITH CHECK ((SELECT public.is_finance()));
 
+-- 8.3b. PART_PRICE_HISTORY: parçayı görebilen geçmişini de görür; yazma yalnızca trigger üzerinden.
+DROP POLICY IF EXISTS "part_price_history_select_policy" ON public.part_price_history;
+CREATE POLICY "part_price_history_select_policy"
+  ON public.part_price_history
+  FOR SELECT
+  TO authenticated
+  USING (
+    (SELECT public.is_finance())
+    OR EXISTS (
+      SELECT 1 FROM public.parts p
+      WHERE p.id = part_price_history.part_id
+        AND p.department = (SELECT public.my_team())
+    )
+  );
+
 -- 8.4. BUDGET_SETTINGS POLİTİKALARI
 DROP POLICY IF EXISTS "budget_select_policy" ON public.budget_settings;
 CREATE POLICY "budget_select_policy"
@@ -835,4 +918,13 @@ CREATE POLICY "budget_update_policy"
 GRANT SELECT ON public.users TO authenticated, service_role;
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.orders TO authenticated, service_role;
 GRANT SELECT, INSERT, UPDATE ON public.parts TO authenticated, service_role;
+GRANT SELECT ON public.part_price_history TO authenticated, service_role;
 GRANT SELECT, UPDATE ON public.budget_settings TO authenticated, service_role;
+
+-- Trigger fonksiyonları yalnızca trigger olarak çalışır; Data API üzerinden RPC olarak görünmemeleri için
+-- doğrudan çağırma yetkisi kaldırılır (yetki trigger oluşturulurken denetlendiğinden trigger'lar etkilenmez).
+REVOKE EXECUTE ON FUNCTION public.handle_new_user() FROM PUBLIC, anon, authenticated;
+REVOKE EXECUTE ON FUNCTION public.trg_orders_sanitize_insert() FROM PUBLIC, anon, authenticated;
+REVOKE EXECUTE ON FUNCTION public.trg_orders_state_machine() FROM PUBLIC, anon, authenticated;
+REVOKE EXECUTE ON FUNCTION public.trg_budget_settings_guard() FROM PUBLIC, anon, authenticated;
+REVOKE EXECUTE ON FUNCTION public.trg_parts_price_history() FROM PUBLIC, anon, authenticated;

@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useMemo, useState, useTransition } from "react";
-import { Check, ExternalLink, FileText, PackageCheck, Pencil, Plus, Search, ShoppingCart, Trash2, X } from "lucide-react";
+import { Check, ExternalLink, FileText, Library, PackageCheck, Pencil, Plus, Search, ShoppingCart, Trash2, X } from "lucide-react";
 import {
   createColumnHelper,
   getCoreRowModel,
@@ -164,6 +164,11 @@ export function OrdersTable({ orders, names, currentUserId, role }: OrdersTableP
               <>
                 <div className="flex items-center gap-1.5">
                   <span className="font-medium">{o.item_name}</span>
+                  {o.part_id && (
+                    <Library className="h-3.5 w-3.5 text-muted-foreground" strokeWidth={1.75} aria-label="Katalog parçası">
+                      <title>Katalogdan açıldı</title>
+                    </Library>
+                  )}
                   <PriorityBadge priority={o.priority} />
                   {o.item_url && (
                     <a

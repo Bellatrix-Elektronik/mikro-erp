@@ -2,7 +2,7 @@
 
 import { useCallback, useMemo, useState, useTransition } from "react";
 import Link from "next/link";
-import { ExternalLink, Pencil, Plus, Search, ShoppingCart } from "lucide-react";
+import { ExternalLink, History, Pencil, Plus, Search, ShoppingCart } from "lucide-react";
 import {
   createColumnHelper,
   getCoreRowModel,
@@ -22,6 +22,7 @@ import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { FormError, FormField } from "@/components/ui/form-field";
 import { DataTable, SortableHeader } from "@/components/ui/data-table";
 import { PartForm } from "@/components/catalog/PartForm";
+import { PartHistoryDialog } from "@/components/catalog/PartHistoryDialog";
 import { formatTRY } from "@/lib/money";
 import { TEAM_LABELS, canCreateOrder, canManageCatalog } from "@/lib/roles";
 import type { Part, TeamType, UserRole } from "@/lib/supabase/database.types";
@@ -32,7 +33,11 @@ interface CatalogTableProps {
 }
 
 type DeptFilter = "all" | TeamType;
-type Dialog = { kind: "create" } | { kind: "edit"; part: Part } | { kind: "order"; part: Part };
+type Dialog =
+  | { kind: "create" }
+  | { kind: "edit"; part: Part }
+  | { kind: "order"; part: Part }
+  | { kind: "history"; part: Part };
 
 /** Kod, ad, kategori ve tedarikçide Türkçe büyük/küçük harf kuralıyla arar (İ/ı doğru eşleşir). */
 const searchParts: FilterFn<Part> = (row, _columnId, value: string) => {
@@ -132,6 +137,9 @@ export function CatalogTable({ parts, role }: CatalogTableProps) {
         meta: { className: "text-right" },
         cell: ({ row }) => (
           <div className="flex justify-end gap-1">
+            <Button variant="outline" size="xs" onClick={() => setDialog({ kind: "history", part: row.original })}>
+              <History strokeWidth={1.75} /> Fiyat Geçmişi
+            </Button>
             {isOrderer && (
               <Button variant="outline" size="xs" onClick={() => startOrder(row.original)}>
                 <ShoppingCart strokeWidth={1.75} /> Sipariş Aç
@@ -234,6 +242,8 @@ export function CatalogTable({ parts, role }: CatalogTableProps) {
           <PartForm part={dialog.part} onDone={close} />
         </Modal>
       )}
+
+      {dialog?.kind === "history" && <PartHistoryDialog part={dialog.part} onClose={close} />}
 
       {dialog?.kind === "order" && (
         <OrderFromPartDialog

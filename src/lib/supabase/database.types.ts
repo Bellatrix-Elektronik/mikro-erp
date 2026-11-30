@@ -52,6 +52,8 @@ export type Database = {
           /** YYYY-MM-DD */
           needed_by: string | null;
           priority: OrderPriority;
+          /** Katalogdan açılan siparişte bağlı standart parça */
+          part_id: string | null;
         };
         // requested_by, id, status ve zaman damgaları trg_orders_sanitize_insert tarafından atanır.
         // team: mühendis için trigger atar; Kaptan / Koordinatör için zorunludur.
@@ -65,6 +67,7 @@ export type Database = {
           justification?: string | null;
           needed_by?: string | null;
           priority?: OrderPriority;
+          part_id?: string | null;
         };
         Update: {
           item_name?: string;
@@ -119,6 +122,20 @@ export type Database = {
         };
         Relationships: [];
       };
+      // Trigger ile dolan, istemci için salt okunur referans fiyat geçmişi.
+      part_price_history: {
+        Row: {
+          id: number;
+          part_id: string;
+          unit_price_cents: number;
+          supplier: string | null;
+          changed_by: string | null;
+          changed_at: string;
+        };
+        Insert: never;
+        Update: never;
+        Relationships: [];
+      };
       budget_settings: {
         Row: {
           id: number;
@@ -162,4 +179,5 @@ export type Database = {
 export type UserProfile = Database["public"]["Tables"]["users"]["Row"];
 export type Order = Database["public"]["Tables"]["orders"]["Row"];
 export type Part = Database["public"]["Tables"]["parts"]["Row"];
+export type PartPriceHistory = Database["public"]["Tables"]["part_price_history"]["Row"];
 export type BudgetSettings = Database["public"]["Tables"]["budget_settings"]["Row"];

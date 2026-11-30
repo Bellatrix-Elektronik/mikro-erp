@@ -64,6 +64,7 @@ Bu belge, **Mikro-ERP** projesinin bağlayıcı ürün mantığını, rol sını
 6. **Standart Parça Kütüphanesi (`public.parts`) Kalite Kontrolü:**
    - "Onaylı Standart Parça" kütüphanesine her mühendisin rastgele parça eklemesi kütüphaneyi standart olmaktan çıkarır.
    - Mühendisler kendi departmanlarının kütüphanesini görür ve katalogdan tek tıkla sipariş talebi oluşturur; ancak kütüphaneye yeni standart parça tanımlama ve referans fiyat güncelleme yetkisi yalnızca **Kaptan / Koordinatör** ve **Finans** rollerine aittir.
+   - Katalogdan açılan sipariş `orders.part_id` ile parçaya bağlanır (aynı departman zorunlu, sonradan değiştirilemez). Referans fiyat/tedarikçi değişiklikleri trigger ile `part_price_history` tablosuna yazılır; katalogdaki "Fiyat Geçmişi" penceresi bu kayıtları ve bağlı siparişlerin gerçek birim fiyatlarını gösterir.
 
 7. **Üye Başvuru Tercihinin Korunması (`requested_team` & `application_note`):**
    - Kayıt olan adayın hangi departmana/role başvurduğu ve başvuru notu `public.users` tablosunda (`application_note` ve aday takım tercihi olarak) saklanır; böylece Kaptan "Üye Onay Masası"nı açtığında adayın nereye başvurduğunu görür.
