@@ -4,6 +4,8 @@ import { useActionState, useCallback, useEffect, useState } from "react";
 import { Printer, Settings2 } from "lucide-react";
 import { updateBudgetSettings, type BudgetFormState } from "@/app/actions/budgetActions";
 import { Modal } from "@/components/ui/Modal";
+import { ExcelExportButton } from "@/components/ui/ExcelExportButton";
+import type { ExcelSheetSpec } from "@/lib/excelExport";
 import { centsToInput } from "@/lib/money";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -13,15 +15,18 @@ interface BudgetToolbarProps {
   canEdit: boolean;
   seasonName: string;
   limitCents: number;
+  exportFileName: string;
+  exportSheets: ExcelSheetSpec[];
 }
 
-/** Yazdır / PDF ve (yetkiliyse) bütçe ayarı düğmeleri. Yazdırmada gizlenir. */
-export function BudgetToolbar({ canEdit, seasonName, limitCents }: BudgetToolbarProps) {
+/** Excel, Yazdır / PDF ve (yetkiliyse) bütçe ayarı düğmeleri. Yazdırmada gizlenir. */
+export function BudgetToolbar({ canEdit, seasonName, limitCents, exportFileName, exportSheets }: BudgetToolbarProps) {
   const [open, setOpen] = useState(false);
   const close = useCallback(() => setOpen(false), []);
 
   return (
-    <div className="flex gap-2 print:hidden">
+    <div className="flex items-start gap-2 print:hidden">
+      <ExcelExportButton fileName={exportFileName} sheets={exportSheets} />
       {canEdit && (
         <Button type="button" variant="outline" onClick={() => setOpen(true)}>
           <Settings2 strokeWidth={1.75} />

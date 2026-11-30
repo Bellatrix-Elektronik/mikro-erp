@@ -7,6 +7,7 @@ import { BudgetToolbar } from "@/components/budget/BudgetToolbar";
 import { CumulativeChart, MonthlyByTeamChart } from "@/components/budget/BudgetCharts";
 import { percent, summarizeBudget } from "@/lib/budget";
 import { formatDate, formatTRY } from "@/lib/money";
+import { fileSlug, todayStamp, type ExcelValue } from "@/lib/excelExport";
 import { ORDER_STATUS_LABELS, ROLE_LABELS, TEAM_COLORS, TEAM_LABELS } from "@/lib/roles";
 import type { OrderStatus, TeamType } from "@/lib/supabase/database.types";
 
@@ -62,7 +63,64 @@ export default async function BudgetPage() {
             Rapor tarihi: {generatedAt} · Hazırlayan: {profile.full_name || profile.email} ({ROLE_LABELS[profile.role]})
           </p>
         </div>
-        <BudgetToolbar canEdit={canEdit} seasonName={settings.season_name} limitCents={limit} />
+        <BudgetToolbar
+          canEdit={canEdit}
+          seasonName={settings.season_name}
+          limitCents={limit}
+          exportFileName={`butce-${fileSlug(settings.season_name)}-${todayStamp()}`}
+          exportSheets={[
+            {
+              name: "Özet",
+              columns: [
+                { header: "Kalem", kind: "text", width: 28 },
+                { header: "Tutar", kind: "money", width: 18 },
+                { header: "Açıklama", kind: "text", width: 40 },
+              ],
+              rows: [
+                ["Sezon", null, settings.season_name],
+                ...(teamScoped
+                  ? []
+                  : [
+                      ["Sezon limiti", limit, null],
+                      ["Kalan (harcanabilir)", limit - s.committed, `Limitin ${pct(Math.max(0, 100 - usedPct))}'i`],
+                    ] satisfies ExcelValue[][]),
+                ["Onaylanan", s.committed, `Limitin ${pct(usedPct)}'i`],
+                ["Onay bekleyen", s.pending, `${s.byStatus.pending.count} talep`],
+                ...teams.map((t): ExcelValue[] => [
+                  `${TEAM_LABELS[t]} (onaylanan)`,
+                  s.byTeam[t].committed,
+                  `${s.byTeam[t].count} sipariş, bekleyen ${formatTRY(s.byTeam[t].pending)}`,
+                ]),
+                ["Rapor tarihi", null, generatedAt],
+                ["Hazırlayan", null, `${profile.full_name || profile.email} (${ROLE_LABELS[profile.role]})`],
+              ],
+            },
+            {
+              name: "Harcama dökümü",
+              columns: [
+                { header: "Onay Tarihi", kind: "date", width: 12 },
+                { header: "Ürün", kind: "text", width: 36 },
+                { header: "Departman", kind: "text", width: 12 },
+                { header: "Talep Eden", kind: "text", width: 22 },
+                { header: "Onaylayan", kind: "text", width: 22 },
+                { header: "Durum", kind: "text", width: 14 },
+                { header: "Adet", kind: "int", width: 8 },
+                { header: "Tutar", kind: "money", width: 16 },
+              ],
+              rows: s.committedOrders.map((o) => [
+                o.finance_approved_at ?? o.created_at,
+                o.item_name,
+                TEAM_LABELS[o.team],
+                names[o.requested_by] ?? "—",
+                o.approved_by ? (names[o.approved_by] ?? "—") : null,
+                ORDER_STATUS_LABELS[o.status],
+                o.quantity,
+                o.total_price_cents,
+              ]),
+              totalRow: true,
+            },
+          ]}
+        />
       </div>
 
       <BudgetHero

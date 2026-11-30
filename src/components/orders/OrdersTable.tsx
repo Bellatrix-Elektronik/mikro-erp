@@ -29,6 +29,8 @@ import { FormError, FormField } from "@/components/ui/form-field";
 import { DataTable, SortableHeader } from "@/components/ui/data-table";
 import { OrderForm } from "@/components/orders/OrderForm";
 import { AiOrderDialog } from "@/components/orders/AiOrderDialog";
+import { ExcelExportButton } from "@/components/ui/ExcelExportButton";
+import { todayStamp, type ExcelColumn, type ExcelSheetSpec } from "@/lib/excelExport";
 import { formatDate, formatTRY } from "@/lib/money";
 import { ORDER_STATUS_LABELS, TEAM_LABELS, canApproveOrders, canCreateOrder } from "@/lib/roles";
 import type { Order, OrderStatus, UserRole } from "@/lib/supabase/database.types";
@@ -91,6 +93,20 @@ const getRowId = (o: Order) => o.id;
 const DEFAULT_SORT: SortingState = [{ id: "created_at", desc: true }];
 
 const helper = createColumnHelper<Order>();
+
+const ORDER_EXPORT_COLUMNS: ExcelColumn[] = [
+  { header: "Tarih", kind: "date", width: 12 },
+  { header: "Ürün", kind: "text", width: 36 },
+  { header: "Departman", kind: "text", width: 12 },
+  { header: "Talep Eden", kind: "text", width: 22 },
+  { header: "Onaylayan", kind: "text", width: 22 },
+  { header: "Onay Tarihi", kind: "date", width: 12 },
+  { header: "Durum", kind: "text", width: 14 },
+  { header: "Adet", kind: "int", width: 8 },
+  { header: "Tutar", kind: "money", width: 16 },
+  { header: "Ret Gerekçesi", kind: "text", width: 30 },
+  { header: "Bağlantı", kind: "text", width: 40 },
+];
 
 export function OrdersTable({ orders, names, currentUserId, role }: OrdersTableProps) {
   const [dialog, setDialog] = useState<Dialog | null>(null);
@@ -291,6 +307,31 @@ export function OrdersTable({ orders, names, currentUserId, role }: OrdersTableP
   const filter = (columnFilters.find((f) => f.id === "status")?.value as OrderStatus | undefined) ?? "all";
   const setStatusFilter = (f: Filter) => setColumnFilters(f === "all" ? [] : [{ id: "status", value: f }]);
 
+  // Ekranda görünen (filtrelenmiş ve sıralanmış) satırlar aktarılır; "Siz" yerine gerçek ad yazılır.
+  const exportSheets = (): ExcelSheetSpec[] => [
+    {
+      name: "Siparişler",
+      columns: ORDER_EXPORT_COLUMNS,
+      rows: table.getRowModel().rows.map(({ original: o }) => {
+        const approved = o.approved_by && o.status !== "pending" && o.status !== "rejected";
+        return [
+          o.created_at,
+          o.item_name,
+          TEAM_LABELS[o.team],
+          names[o.requested_by] ?? "—",
+          approved ? (names[o.approved_by!] ?? "—") : null,
+          approved ? o.finance_approved_at : null,
+          ORDER_STATUS_LABELS[o.status],
+          o.quantity,
+          o.total_price_cents,
+          o.reject_reason,
+          o.item_url,
+        ];
+      }),
+      totalRow: true,
+    },
+  ];
+
   const emptyMessage =
     orders.length === 0
       ? isCreator
@@ -307,18 +348,21 @@ export function OrdersTable({ orders, names, currentUserId, role }: OrdersTableP
           <h1 className="text-lg font-semibold">Siparişler</h1>
           <p className="text-sm text-muted-foreground">{orders.length} kayıt</p>
         </div>
-        {isCreator && (
-          <div className="flex gap-2">
-            <Button variant="outline" onClick={() => open({ kind: "ai" })}>
-              <FileText strokeWidth={1.75} />
-              Metinden Talep
-            </Button>
-            <Button onClick={() => open({ kind: "create" })}>
-              <Plus strokeWidth={1.75} />
-              Yeni Talep
-            </Button>
-          </div>
-        )}
+        <div className="flex items-start gap-2">
+          <ExcelExportButton fileName={`siparisler-${todayStamp()}`} sheets={exportSheets} />
+          {isCreator && (
+            <>
+              <Button variant="outline" onClick={() => open({ kind: "ai" })}>
+                <FileText strokeWidth={1.75} />
+                Metinden Talep
+              </Button>
+              <Button onClick={() => open({ kind: "create" })}>
+                <Plus strokeWidth={1.75} />
+                Yeni Talep
+              </Button>
+            </>
+          )}
+        </div>
       </div>
 
       <div className="flex flex-wrap items-end justify-between gap-3 border-b">
