@@ -511,7 +511,7 @@ export function InvoiceDialog({
             <>
               <dt className="text-muted-foreground">İhtiyaç tarihi</dt>
               <dd>
-                <NeededBy order={order} />
+                <NeededBy order={order} showLabel={false} />
               </dd>
             </>
           )}

@@ -26,7 +26,16 @@ export function PriorityBadge({ priority }: { priority: OrderPriority }) {
 }
 
 /** "İhtiyaç 05.12.2026"; süreç sürerken tarih geçtiyse kırmızı, yaklaştıysa sarı. */
-export function NeededBy({ order, now }: { order: Pick<Order, "needed_by" | "status">; now?: number }) {
+export function NeededBy({
+  order,
+  now,
+  showLabel = true,
+}: {
+  order: Pick<Order, "needed_by" | "status">;
+  now?: number;
+  /** Yanında zaten "İhtiyaç tarihi" etiketi varsa false verilir. */
+  showLabel?: boolean;
+}) {
   if (!order.needed_by) return null;
   const open = order.status === "pending" || order.status === "approved" || order.status === "ordered";
   const daysLeft = Math.round((Date.parse(order.needed_by) - Date.parse(todayIso(now))) / DAY_MS);
@@ -42,7 +51,8 @@ export function NeededBy({ order, now }: { order: Pick<Order, "needed_by" | "sta
   return (
     <span className={`inline-flex items-center gap-1 text-xs ${tone}`}>
       <CalendarClock className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden />
-      İhtiyaç {formatDate(order.needed_by)}
+      {showLabel && "İhtiyaç "}
+      {formatDate(order.needed_by)}
       {suffix}
     </span>
   );
