@@ -59,6 +59,7 @@ Bu belge, **Mikro-ERP** projesinin bağlayıcı ürün mantığını, rol sını
 
 5. **Mühendisin Kendi `pending` Talebini Geri Çekebilmesi / Düzeltebilmesi:**
    - Sipariş henüz `pending` aşamasındayken (Finans işlem yapmadan önce), siparişi açan mühendis yanlış girdiği adet/link/fiyat bilgisini güncelleyebilir veya talebi tamamen iptal edebilir (`DELETE`).
+   - Her durum geçişi, beklemedeki talebin düzenlenmesi ve fatura tutarı revizyonu `trg_orders_log_event` ile `order_events` tablosuna (kim, ne zaman, eski/yeni tutar, ret gerekçesi) yazılır. Siparişi görebilen herkes aynı tabloya yorum ekleyebilir; kayıtlar değiştirilemez/silinemez. Arayüzde sipariş satırındaki "Geçmiş" düğmesi zaman çizelgesini açar.
    - Talep bağlamı (`justification` gerekçe, `needed_by` ihtiyaç tarihi, `priority` normal/yüksek/acil) da yalnızca `pending` iken düzenlenir; onaydan sonra trigger kilitler. Beni Bekleyenler işlem kuyrukları önce önceliğe, sonra bekleme süresine göre sıralanır.
 
 6. **Standart Parça Kütüphanesi (`public.parts`) Kalite Kontrolü:**

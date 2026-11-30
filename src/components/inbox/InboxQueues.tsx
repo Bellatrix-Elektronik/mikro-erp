@@ -2,10 +2,11 @@
 
 import { useCallback, useState, useTransition } from "react";
 import Link from "next/link";
-import { Check, ExternalLink, PackageCheck, ShoppingCart, X } from "lucide-react";
+import { Check, ExternalLink, History, PackageCheck, ShoppingCart, X } from "lucide-react";
 import { approveOrder, markDelivered, markOrdered, rejectOrder, type ActionResult } from "@/app/actions/orderActions";
 import { InvoiceDialog, RejectDialog } from "@/components/orders/OrdersTable";
 import { NeededBy, PriorityBadge } from "@/components/orders/OrderMeta";
+import { OrderActivityDialog } from "@/components/orders/OrderActivityDialog";
 import { Button } from "@/components/ui/button";
 import { FormError } from "@/components/ui/form-field";
 import { formatDate, formatTRY } from "@/lib/money";
@@ -33,7 +34,7 @@ interface Props {
   now: number;
 }
 
-type Dialog = { kind: "approve" | "ordered" | "reject"; order: Order };
+type Dialog = { kind: "approve" | "ordered" | "reject" | "activity"; order: Order };
 
 const QUEUE_TEXT: Record<InboxQueueId, { title: string; hint: string; empty: string }> = {
   approve: {
@@ -186,6 +187,15 @@ export function InboxQueues({ queues, names, currentUserId, role, now }: Props) 
                               <PackageCheck strokeWidth={1.75} /> Teslim Alındı
                             </Button>
                           )}
+                          <Button
+                            variant="ghost"
+                            size="xs"
+                            title="Geçmiş ve yorumlar"
+                            aria-label={`${o.item_name}: geçmiş ve yorumlar`}
+                            onClick={() => openDialog("activity", o)}
+                          >
+                            <History strokeWidth={1.75} />
+                          </Button>
                         </div>
                       </li>
                     );
@@ -204,6 +214,8 @@ export function InboxQueues({ queues, names, currentUserId, role, now }: Props) 
         </Link>{" "}
         sayfasına gidin.
       </p>
+
+      {dialog?.kind === "activity" && <OrderActivityDialog order={dialog.order} onClose={close} />}
 
       {(dialog?.kind === "approve" || dialog?.kind === "ordered") && (
         <InvoiceDialog

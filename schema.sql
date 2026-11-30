@@ -1,6 +1,6 @@
 -- ============================================================================
 -- MIKRO-ERP POSTGRESQL & SUPABASE PRODUCTION ŞEMASI
--- Sürüm: 3.4.0 (Siparişin katalog parçasına bağlanması ve parça fiyat geçmişi, Sipariş gerekçesi/ihtiyaç tarihi/öncelik, Kilitli bütçe tavanı, Kaptan kendi siparişini onaylayabilir, requested_role/requested_team, Supabase-güvenli auth shim)
+-- Sürüm: 3.5.0 (Sipariş etkinlik geçmişi ve yorumlar, Siparişin katalog parçasına bağlanması ve parça fiyat geçmişi, Sipariş gerekçesi/ihtiyaç tarihi/öncelik, Kilitli bütçe tavanı, Kaptan kendi siparişini onaylayabilir, requested_role/requested_team, Supabase-güvenli auth shim)
 -- ============================================================================
 
 CREATE EXTENSION IF NOT EXISTS "pgcrypto";
@@ -272,6 +272,29 @@ INSERT INTO public.part_price_history (part_id, unit_price_cents, supplier, chan
 SELECT p.id, p.unit_price_cents, p.supplier, p.created_by, p.created_at
 FROM public.parts p
 WHERE NOT EXISTS (SELECT 1 FROM public.part_price_history h WHERE h.part_id = p.id);
+
+-- 6.3. Sipariş etkinlik geçmişi ve yorumlar: durum değişiklikleri trigger ile, yorumlar kullanıcı tarafından eklenir.
+-- Kayıtlar değiştirilemez ve silinemez; sipariş silinirse (yalnızca pending iptali) geçmişi de silinir.
+CREATE TABLE IF NOT EXISTS public.order_events (
+    id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    order_id UUID NOT NULL REFERENCES public.orders(id) ON DELETE CASCADE,
+    actor_id UUID REFERENCES public.users(id) DEFAULT auth.uid(),
+    kind TEXT NOT NULL DEFAULT 'comment',
+    body TEXT,
+    -- Tutar değiştiyse eski ve yeni tutar (kuruş)
+    from_cents BIGINT,
+    to_cents BIGINT,
+    created_at TIMESTAMPTZ DEFAULT now() NOT NULL,
+
+    CONSTRAINT chk_order_event_kind CHECK (
+      kind IN ('created', 'updated', 'approved', 'ordered', 'delivered', 'rejected', 'price_changed', 'comment')
+    ),
+    CONSTRAINT chk_order_event_comment CHECK (
+      kind <> 'comment' OR (body IS NOT NULL AND char_length(trim(body)) BETWEEN 1 AND 1000)
+    )
+);
+CREATE INDEX IF NOT EXISTS idx_order_events_order ON public.order_events (order_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_order_events_actor ON public.order_events (actor_id);
 
 -- ============================================================================
 -- 7. TRIGGERLAR: GÜVENLİK, SENKRONİZASYON VE DURUM MAKİNESİ
@@ -722,7 +745,67 @@ CREATE TRIGGER trg_parts_price_history
   AFTER INSERT OR UPDATE OF unit_price_cents, supplier ON public.parts
   FOR EACH ROW EXECUTE FUNCTION public.trg_parts_price_history();
 
--- 7.6. Sipariş Talep Edenlerinin ve Onaylayanlarının Görünen Adları
+-- 7.5c. AFTER INSERT/UPDATE Trigger: Sipariş Etkinlik Geçmişi
+-- Durum geçişleri, beklemedeki talebin düzenlenmesi ve fatura tutarı revizyonları kaydedilir.
+-- actor_id: işlemi yapan oturum (SQL Editor'dan yapılan değişikliklerde NULL).
+CREATE OR REPLACE FUNCTION public.trg_orders_log_event()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  v_actor UUID := (SELECT auth.uid());
+  v_price_changed BOOLEAN;
+BEGIN
+  IF TG_OP = 'INSERT' THEN
+    INSERT INTO public.order_events (order_id, actor_id, kind, to_cents)
+    VALUES (NEW.id, COALESCE(v_actor, NEW.requested_by), 'created', NEW.total_price_cents);
+    RETURN NULL;
+  END IF;
+
+  v_price_changed := OLD.total_price_cents IS DISTINCT FROM NEW.total_price_cents;
+
+  IF OLD.status IS DISTINCT FROM NEW.status THEN
+    INSERT INTO public.order_events (order_id, actor_id, kind, body, from_cents, to_cents)
+    VALUES (
+      NEW.id,
+      v_actor,
+      NEW.status::text,
+      CASE WHEN NEW.status = 'rejected'::public.order_status THEN NEW.reject_reason END,
+      CASE WHEN v_price_changed THEN OLD.total_price_cents END,
+      CASE WHEN v_price_changed THEN NEW.total_price_cents END
+    );
+  ELSIF NEW.status = 'pending'::public.order_status AND (
+    OLD.item_name IS DISTINCT FROM NEW.item_name OR
+    OLD.item_url IS DISTINCT FROM NEW.item_url OR
+    OLD.quantity IS DISTINCT FROM NEW.quantity OR
+    OLD.justification IS DISTINCT FROM NEW.justification OR
+    OLD.needed_by IS DISTINCT FROM NEW.needed_by OR
+    OLD.priority IS DISTINCT FROM NEW.priority OR
+    v_price_changed
+  ) THEN
+    INSERT INTO public.order_events (order_id, actor_id, kind, from_cents, to_cents)
+    VALUES (
+      NEW.id, v_actor, 'updated',
+      CASE WHEN v_price_changed THEN OLD.total_price_cents END,
+      CASE WHEN v_price_changed THEN NEW.total_price_cents END
+    );
+  ELSIF v_price_changed THEN
+    INSERT INTO public.order_events (order_id, actor_id, kind, from_cents, to_cents)
+    VALUES (NEW.id, v_actor, 'price_changed', OLD.total_price_cents, NEW.total_price_cents);
+  END IF;
+
+  RETURN NULL;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_orders_log_event ON public.orders;
+CREATE TRIGGER trg_orders_log_event
+  AFTER INSERT OR UPDATE ON public.orders
+  FOR EACH ROW EXECUTE FUNCTION public.trg_orders_log_event();
+
+-- 7.6. Sipariş Talep Edenlerinin, Onaylayanlarının ve Etkinlik Geçmişindeki Kişilerin Görünen Adları
 -- Mühendis, kendi departmanı adına Kaptanın açtığı siparişi ve Finans/Kaptan onayını görür ama
 -- users RLS'i gereği o kişilerin satırını okuyamaz. Bu fonksiyon yalnızca çağıranın
 -- orders_select_policy ile zaten görebildiği siparişlerin talep edenlerinin (requested_by) ve
@@ -734,11 +817,20 @@ STABLE
 SECURITY DEFINER
 SET search_path = ''
 AS $$
-  SELECT DISTINCT u.id, u.full_name
-  FROM public.orders o
-  JOIN public.users u ON u.id = o.requested_by OR u.id = o.approved_by
-  WHERE public.is_finance()
-     OR (public.my_team() IS NOT NULL AND o.team = public.my_team());
+  WITH visible AS (
+    SELECT o.id, o.requested_by, o.approved_by
+    FROM public.orders o
+    WHERE public.is_finance()
+       OR (public.my_team() IS NOT NULL AND o.team = public.my_team())
+  ),
+  people AS (
+    SELECT requested_by AS user_id FROM visible
+    UNION SELECT approved_by FROM visible
+    UNION SELECT e.actor_id FROM public.order_events e JOIN visible v ON v.id = e.order_id
+  )
+  SELECT u.id, u.full_name
+  FROM people p
+  JOIN public.users u ON u.id = p.user_id;
 $$;
 
 REVOKE ALL ON FUNCTION public.order_requester_names() FROM PUBLIC, anon;
@@ -756,6 +848,21 @@ WHERE o.part_id IS NULL
   AND o.item_name = left(p.code || ' — ' || p.name, 255);
 ALTER TABLE public.orders ENABLE TRIGGER trg_orders_state_machine_before_update;
 
+-- 7.8. Etkinlik geçmişi olmayan eski siparişler için zaman damgalarından geriye dönük kayıt (bir kez).
+-- Satın alma/teslim/ret işlemini yapan kişi eski kayıtlarda tutulmadığından actor_id boş kalır.
+INSERT INTO public.order_events (order_id, actor_id, kind, body, created_at)
+SELECT o.id, x.actor_id, x.kind, x.body, x.at
+FROM public.orders o
+CROSS JOIN LATERAL (VALUES
+  ('created', o.requested_by, NULL::text, o.created_at),
+  ('approved', o.approved_by, NULL::text, o.finance_approved_at),
+  ('ordered', NULL::uuid, NULL::text, o.ordered_at),
+  ('delivered', NULL::uuid, NULL::text, o.delivered_at),
+  ('rejected', NULL::uuid, o.reject_reason, o.rejected_at)
+) AS x(kind, actor_id, body, at)
+WHERE x.at IS NOT NULL
+  AND NOT EXISTS (SELECT 1 FROM public.order_events e WHERE e.order_id = o.id);
+
 -- ============================================================================
 -- 8. ROW LEVEL SECURITY (RLS) POLİTİKALARI VE FORCE RLS
 -- ============================================================================
@@ -765,6 +872,7 @@ ALTER TABLE public.orders ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.parts ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.budget_settings ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.part_price_history ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.order_events ENABLE ROW LEVEL SECURITY;
 
 -- Tablo sahiplerinin dahi RLS'i istem dışı atlamaması için FORCE RLS
 ALTER TABLE public.users FORCE ROW LEVEL SECURITY;
@@ -772,6 +880,7 @@ ALTER TABLE public.orders FORCE ROW LEVEL SECURITY;
 ALTER TABLE public.parts FORCE ROW LEVEL SECURITY;
 ALTER TABLE public.budget_settings FORCE ROW LEVEL SECURITY;
 ALTER TABLE public.part_price_history FORCE ROW LEVEL SECURITY;
+ALTER TABLE public.order_events FORCE ROW LEVEL SECURITY;
 
 -- 8.1. USERS POLİTİKASI
 DROP POLICY IF EXISTS "users_select_policy" ON public.users;
@@ -896,6 +1005,28 @@ CREATE POLICY "part_price_history_select_policy"
     )
   );
 
+-- 8.3c. ORDER_EVENTS: siparişi görebilen (orders RLS) geçmişini görür ve yorum yazabilir.
+-- Yorum dışındaki olaylar yalnızca trigger ile yazılır; kayıtlar güncellenemez ve silinemez.
+DROP POLICY IF EXISTS "order_events_select_policy" ON public.order_events;
+CREATE POLICY "order_events_select_policy"
+  ON public.order_events
+  FOR SELECT
+  TO authenticated
+  USING (EXISTS (SELECT 1 FROM public.orders o WHERE o.id = order_events.order_id));
+
+DROP POLICY IF EXISTS "order_events_comment_policy" ON public.order_events;
+CREATE POLICY "order_events_comment_policy"
+  ON public.order_events
+  FOR INSERT
+  TO authenticated
+  WITH CHECK (
+    kind = 'comment'
+    AND actor_id = (SELECT auth.uid())
+    AND from_cents IS NULL
+    AND to_cents IS NULL
+    AND EXISTS (SELECT 1 FROM public.orders o WHERE o.id = order_events.order_id)
+  );
+
 -- 8.4. BUDGET_SETTINGS POLİTİKALARI
 DROP POLICY IF EXISTS "budget_select_policy" ON public.budget_settings;
 CREATE POLICY "budget_select_policy"
@@ -919,6 +1050,9 @@ GRANT SELECT ON public.users TO authenticated, service_role;
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.orders TO authenticated, service_role;
 GRANT SELECT, INSERT, UPDATE ON public.parts TO authenticated, service_role;
 GRANT SELECT ON public.part_price_history TO authenticated, service_role;
+-- Yorum eklerken istemci yalnızca sipariş ve metni gönderebilir; kind/actor_id/created_at varsayılandan gelir.
+GRANT SELECT ON public.order_events TO authenticated, service_role;
+GRANT INSERT (order_id, body) ON public.order_events TO authenticated;
 GRANT SELECT, UPDATE ON public.budget_settings TO authenticated, service_role;
 
 -- Trigger fonksiyonları yalnızca trigger olarak çalışır; Data API üzerinden RPC olarak görünmemeleri için
@@ -928,3 +1062,4 @@ REVOKE EXECUTE ON FUNCTION public.trg_orders_sanitize_insert() FROM PUBLIC, anon
 REVOKE EXECUTE ON FUNCTION public.trg_orders_state_machine() FROM PUBLIC, anon, authenticated;
 REVOKE EXECUTE ON FUNCTION public.trg_budget_settings_guard() FROM PUBLIC, anon, authenticated;
 REVOKE EXECUTE ON FUNCTION public.trg_parts_price_history() FROM PUBLIC, anon, authenticated;
+REVOKE EXECUTE ON FUNCTION public.trg_orders_log_event() FROM PUBLIC, anon, authenticated;

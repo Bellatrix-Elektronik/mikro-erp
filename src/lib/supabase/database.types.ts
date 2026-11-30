@@ -6,6 +6,15 @@ export type UserRole = "engineer" | "finance" | "executive";
 export type TeamType = "electronics" | "mechanics";
 export type OrderStatus = "pending" | "approved" | "ordered" | "delivered" | "rejected";
 export type OrderPriority = "normal" | "high" | "urgent";
+export type OrderEventKind =
+  | "created"
+  | "updated"
+  | "approved"
+  | "ordered"
+  | "delivered"
+  | "rejected"
+  | "price_changed"
+  | "comment";
 
 export type Database = {
   public: {
@@ -120,6 +129,22 @@ export type Database = {
           stock_status?: string;
           description?: string | null;
         };
+        Relationships: [];
+      };
+      // Durum olayları trigger ile yazılır; istemci yalnızca yorum ekler (kind/actor_id varsayılandan gelir).
+      order_events: {
+        Row: {
+          id: number;
+          order_id: string;
+          actor_id: string | null;
+          kind: OrderEventKind;
+          body: string | null;
+          from_cents: number | null;
+          to_cents: number | null;
+          created_at: string;
+        };
+        Insert: { order_id: string; body: string };
+        Update: never;
         Relationships: [];
       };
       // Trigger ile dolan, istemci için salt okunur referans fiyat geçmişi.

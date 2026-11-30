@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useMemo, useState, useTransition } from "react";
-import { Check, ExternalLink, FileText, Library, PackageCheck, Pencil, Plus, Search, ShoppingCart, Trash2, X } from "lucide-react";
+import { Check, ExternalLink, FileText, History, Library, PackageCheck, Pencil, Plus, Search, ShoppingCart, Trash2, X } from "lucide-react";
 import {
   createColumnHelper,
   getCoreRowModel,
@@ -30,6 +30,7 @@ import { DataTable, SortableHeader } from "@/components/ui/data-table";
 import { OrderForm } from "@/components/orders/OrderForm";
 import { AiOrderDialog } from "@/components/orders/AiOrderDialog";
 import { NeededBy, PriorityBadge } from "@/components/orders/OrderMeta";
+import { OrderActivityDialog } from "@/components/orders/OrderActivityDialog";
 import { ExcelExportButton } from "@/components/ui/ExcelExportButton";
 import { todayStamp, type ExcelColumn, type ExcelSheetSpec } from "@/lib/excelExport";
 import { formatDate, formatTRY } from "@/lib/money";
@@ -52,7 +53,8 @@ type Dialog =
   | { kind: "approve"; order: Order }
   | { kind: "ordered"; order: Order }
   | { kind: "reject"; order: Order }
-  | { kind: "cancel"; order: Order };
+  | { kind: "cancel"; order: Order }
+  | { kind: "activity"; order: Order };
 
 const FILTERS: Filter[] = ["all", "pending", "approved", "ordered", "delivered", "rejected"];
 
@@ -297,6 +299,15 @@ export function OrdersTable({ orders, names, currentUserId, role }: OrdersTableP
                     <PackageCheck strokeWidth={1.75} /> Teslim Alındı
                   </Button>
                 )}
+                <Button
+                  variant="ghost"
+                  size="xs"
+                  title="Geçmiş ve yorumlar"
+                  aria-label={`${o.item_name}: geçmiş ve yorumlar`}
+                  onClick={() => open({ kind: "activity", order: o })}
+                >
+                  <History strokeWidth={1.75} />
+                </Button>
               </div>
             );
           },
@@ -454,6 +465,8 @@ export function OrdersTable({ orders, names, currentUserId, role }: OrdersTableP
           onSubmit={(reason) => run(() => rejectOrder(dialog.order.id, reason))}
         />
       )}
+
+      {dialog?.kind === "activity" && <OrderActivityDialog order={dialog.order} onClose={close} />}
 
       {dialog?.kind === "cancel" && (
         <Modal title="Talebi İptal Et" onClose={close}>

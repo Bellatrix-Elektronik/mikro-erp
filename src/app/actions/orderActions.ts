@@ -7,7 +7,8 @@
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { parseTRYToCents, todayIso } from "@/lib/money";
-import type { OrderPriority, TeamType } from "@/lib/supabase/database.types";
+import { loadRequesterNames } from "@/lib/requesterNames";
+import type { OrderEventKind, OrderPriority, TeamType } from "@/lib/supabase/database.types";
 
 export interface OrderFormState {
   error?: string;
@@ -227,5 +228,58 @@ export async function rejectOrder(orderId: string, reason: string): Promise<Acti
   if (!data?.length) return { ok: false, error: NO_ROWS_ERROR };
 
   revalidatePath("/", "layout"); // Siparişler, Beni Bekleyenler ve menü sayacı birlikte yenilenir
+  return { ok: true };
+}
+
+export interface OrderActivityItem {
+  id: number;
+  kind: OrderEventKind;
+  body: string | null;
+  from_cents: number | null;
+  to_cents: number | null;
+  created_at: string;
+  /** "Siz", kişinin adı veya kayıtta kişi yoksa null */
+  actor: string | null;
+}
+
+export interface OrderActivityResult {
+  ok: boolean;
+  error?: string;
+  items?: OrderActivityItem[];
+}
+
+/** Siparişin etkinlik geçmişi ve yorumları, eskiden yeniye. RLS: yalnızca görülebilen siparişler. */
+export async function getOrderActivity(orderId: string): Promise<OrderActivityResult> {
+  const supabase = await createClient();
+  const [{ data: claims }, eventsRes, names] = await Promise.all([
+    supabase.auth.getClaims(),
+    supabase
+      .from("order_events")
+      .select("id, kind, body, from_cents, to_cents, created_at, actor_id")
+      .eq("order_id", orderId)
+      .order("created_at", { ascending: true })
+      .order("id", { ascending: true }),
+    loadRequesterNames(supabase),
+  ]);
+  if (eventsRes.error) return { ok: false, error: toMessage(eventsRes.error) };
+
+  const me = claims?.claims?.sub;
+  return {
+    ok: true,
+    items: eventsRes.data.map(({ actor_id, ...e }) => ({
+      ...e,
+      actor: !actor_id ? null : actor_id === me ? "Siz" : (names[actor_id] ?? "—"),
+    })),
+  };
+}
+
+export async function addOrderComment(orderId: string, body: string): Promise<ActionResult> {
+  const trimmed = body.trim();
+  if (!trimmed) return { ok: false, error: "Yorum boş olamaz." };
+  if (trimmed.length > 1000) return { ok: false, error: "Yorum en fazla 1000 karakter olabilir." };
+
+  const supabase = await createClient();
+  const { error } = await supabase.from("order_events").insert({ order_id: orderId, body: trimmed });
+  if (error) return { ok: false, error: toMessage(error) };
   return { ok: true };
 }
