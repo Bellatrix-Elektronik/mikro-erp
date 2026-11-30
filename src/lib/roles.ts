@@ -7,6 +7,12 @@ export const ROLE_LABELS: Record<UserRole, string> = {
   engineer: "Mühendis",
 };
 
+/** Grafiklerde departman rengi; renk departmanı izler, sıralamayı değil. */
+export const TEAM_COLORS: Record<TeamType, string> = {
+  electronics: "#338ced", // mavi
+  mechanics: "#e24d8b", // nebula pembesi
+};
+
 export const TEAM_LABELS: Record<TeamType, string> = {
   electronics: "Elektronik",
   mechanics: "Mekanik",

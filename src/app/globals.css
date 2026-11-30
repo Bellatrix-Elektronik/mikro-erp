@@ -4,8 +4,20 @@
 
 @custom-variant dark (&:is(.dark *));
 
-/* Nötr Slate/Zinc paleti — gradyan, neon gölge ve yanıp sönen öğe kullanılmaz (CLAUDE.md §5).
-   Yazı tipi: layout.tsx'teki Geist (--font-sans). */
+/* "Yörünge" teması (CLAUDE.md §5): uzay proje takımı için koyu lacivert-mor kontrol odası.
+   Esinlenme: Astro UXDS (uzay operasyonları için koyu tema ve sıcaklık ölçekli durum renkleri),
+   NASA 1975 grafik standartları (sade, uzaktan okunur modernizm), Open MCT (yoğun telemetri panelleri).
+   Gradyan dolgu, neon gölge ve yanıp sönen öğe kullanılmaz. Vurgu yalnızca kehribar "sinyal" rengidir.
+   Yazı tipleri: layout.tsx'teki IBM Plex Sans (--font-sans) ve Jost (--font-display). */
+
+@theme {
+  --color-shell: #070b1f;       /* kabuk: kenar menü, giriş, bütçe paneli */
+  --color-shell-deep: #04071a;
+  --color-shell-line: #1f2852;
+  --color-star: #e6e9f5;        /* kabuk üzerindeki yazı */
+  --color-signal: #f5b547;      /* kehribar vurgu: aktif sayfa, birincil eylem, onaylanan tutar */
+  --color-orbit: #6f7bc8;       /* yörünge çizgisi, bekleyen tutar taraması */
+}
 
 html,
 body {
@@ -13,11 +25,42 @@ body {
 }
 
 body {
-  @apply bg-zinc-50 text-zinc-900 antialiased;
+  @apply antialiased;
+  font-feature-settings: "tnum" 0;
 }
 
+/* Kabuk dokusu: ince koordinat ızgarası (yörünge çizim kağıdı). */
+.shell-surface {
+  background-color: var(--color-shell);
+  background-image:
+    linear-gradient(rgb(255 255 255 / 0.03) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(255 255 255 / 0.03) 1px, transparent 1px);
+  background-size: 32px 32px;
+}
+
+/* Onay bekleyen tutar: yörünge rengi taralı dolgu (renge ek doku, CVD/baskı için). */
+.hatch-orbit {
+  background-color: rgb(111 123 200 / 0.3);
+  background-image: repeating-linear-gradient(135deg, var(--color-orbit) 0 2px, transparent 2px 5px);
+}
+
+h1,
+h2,
+.font-display {
+  font-family: var(--font-display), var(--font-sans), sans-serif;
+  letter-spacing: 0.005em;
+}
+
+h1 {
+  font-size: 1.85rem;
+  line-height: 1.1;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+}
+
+
 @theme inline {
-  --font-heading: var(--font-sans);
+  --font-heading: var(--font-display);
   --font-sans: var(--font-sans);
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
@@ -60,32 +103,32 @@ body {
 }
 
 :root {
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.205 0 0);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
-  --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
+  --background: #0b1029;
+  --foreground: #e4e7f4;
+  --card: #11183a;
+  --card-foreground: #e4e7f4;
+  --popover: #151d45;
+  --popover-foreground: #e4e7f4;
+  --primary: #f5b547;
+  --primary-foreground: #1b1306;
+  --secondary: #1a2350;
+  --secondary-foreground: #e4e7f4;
+  --muted: #161e45;
+  --muted-foreground: #9aa3c9;
+  --accent: #1c2656;
+  --accent-foreground: #e4e7f4;
+  --destructive: #ff5a5f;
+  --border: #252f63;
+  --input: #2e3a74;
+  --ring: #f5b547;
   --chart-1: oklch(0.87 0 0);
   --chart-2: oklch(0.556 0 0);
   --chart-3: oklch(0.439 0 0);
   --chart-4: oklch(0.371 0 0);
   --chart-5: oklch(0.269 0 0);
-  --radius: 0.625rem;
-  --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: oklch(0.145 0 0);
+  --radius: 0.5rem;
+  --sidebar: #070b1f;
+  --sidebar-foreground: #e6e9f5;
   --sidebar-primary: oklch(0.205 0 0);
   --sidebar-primary-foreground: oklch(0.985 0 0);
   --sidebar-accent: oklch(0.97 0 0);
@@ -137,5 +180,19 @@ body {
   }
   html {
     @apply font-sans;
+    color-scheme: dark;
+  }
+}
+
+/* Yazdırma/PDF açık zeminde çıkar. */
+@media print {
+  :root {
+    --background: #ffffff;
+    --foreground: #18181b;
+    --card: #ffffff;
+    --card-foreground: #18181b;
+    --muted: #f4f4f5;
+    --muted-foreground: #52525b;
+    --border: #e4e4e7;
   }
 }

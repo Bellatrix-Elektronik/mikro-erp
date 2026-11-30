@@ -2,44 +2,66 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ClipboardList, Package, PieChart, UserCheck, type LucideIcon } from "lucide-react";
 
 interface NavItem {
   href: string;
   label: string;
-  icon: LucideIcon;
 }
 
 const BASE_ITEMS: NavItem[] = [
-  { href: "/orders", label: "Siparişler", icon: ClipboardList },
-  { href: "/catalog", label: "Parça Kataloğu", icon: Package },
-  { href: "/budget", label: "Bütçe ve Raporlama", icon: PieChart },
+  { href: "/orders", label: "Siparişler" },
+  { href: "/catalog", label: "Parça Kataloğu" },
+  { href: "/budget", label: "Bütçe ve Raporlama" },
 ];
 
-const MEMBERS_ITEM: NavItem = { href: "/members", label: "Üye Onayları", icon: UserCheck };
+const MEMBERS_ITEM: NavItem = { href: "/members", label: "Üye Onayları" };
 
+/**
+ * Menü bir uçuş rotası gibi çizilir: sayfalar kesikli yörünge çizgisi üzerindeki ara noktalardır,
+ * bulunulan sayfa kehribar renkli dolu noktayla işaretlenir.
+ */
 export function SidebarNav({ showMembers }: { showMembers: boolean }) {
   const pathname = usePathname();
   const items = showMembers ? [...BASE_ITEMS, MEMBERS_ITEM] : BASE_ITEMS;
 
   return (
-    <nav className="flex flex-col gap-0.5 p-2">
-      {items.map(({ href, label, icon: Icon }) => {
-        const active = pathname === href || pathname.startsWith(`${href}/`);
-        return (
-          <Link
-            key={href}
-            href={href}
-            aria-current={active ? "page" : undefined}
-            className={`flex items-center gap-2 rounded-md px-3 py-2 text-sm ${
-              active ? "bg-zinc-200/70 font-medium text-zinc-900" : "text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900"
-            }`}
-          >
-            <Icon className="h-4 w-4" strokeWidth={1.75} />
-            {label}
-          </Link>
-        );
-      })}
+    <nav aria-label="Ana menü" className="relative px-3">
+      {/* Yörünge çizgisi: ilk ara noktadan sonuncusuna */}
+      <span
+        aria-hidden
+        className="absolute top-5 bottom-5 left-[26px] border-l border-dashed border-orbit/60"
+      />
+      <ul className="relative flex flex-col gap-1">
+        {items.map(({ href, label }) => {
+          const active = pathname === href || pathname.startsWith(`${href}/`);
+          return (
+            <li key={href}>
+              <Link
+                href={href}
+                aria-current={active ? "page" : undefined}
+                className={`group flex items-center gap-3.5 rounded-md py-2.5 pr-3 pl-[11px] text-[0.95rem] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-signal/70 ${
+                  active ? "bg-shell-line/45 font-medium text-star" : "text-star/65 hover:bg-shell-line/25 hover:text-star"
+                }`}
+              >
+                <span aria-hidden className="relative grid size-[15px] shrink-0 place-items-center">
+                  {/* Dış halka: ara nokta; aktifken yörüngeye oturmuş uydu */}
+                  <span
+                    className={`absolute inset-0 rounded-full border transition-colors ${
+                      active ? "border-signal/70" : "border-orbit group-hover:border-star/70"
+                    }`}
+                  />
+                  <span
+                    className={`size-[7px] rounded-full transition-colors ${
+                      active ? "bg-signal" : "bg-shell group-hover:bg-orbit"
+                    }`}
+                  />
+                </span>
+                {label}
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
     </nav>
   );
 }

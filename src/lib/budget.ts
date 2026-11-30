@@ -17,6 +17,8 @@ export interface MonthBucket {
   key: string;
   label: string;
   committed: number;
+  /** Departman kırılımı (kuruş) */
+  byTeam: Record<TeamType, number>;
 }
 
 export interface BudgetSummary {
@@ -66,8 +68,14 @@ export function summarizeBudget(orders: Order[]): BudgetSummary {
       // Harcama, onay anına göre aya yazılır; onay zamanı yoksa oluşturma tarihi kullanılır.
       const at = o.finance_approved_at ?? o.created_at;
       const key = monthKey(at);
-      const bucket = monthMap.get(key) ?? { key, label: MONTH_LABEL.format(new Date(at)), committed: 0 };
+      const bucket = monthMap.get(key) ?? {
+        key,
+        label: MONTH_LABEL.format(new Date(at)),
+        committed: 0,
+        byTeam: { electronics: 0, mechanics: 0 },
+      };
       bucket.committed += o.total_price_cents;
+      bucket.byTeam[o.team] += o.total_price_cents;
       monthMap.set(key, bucket);
     } else if (o.status === "pending") {
       pending += o.total_price_cents;

@@ -8,38 +8,52 @@ import { ROLE_LABELS, TEAM_LABELS, canManageMembers } from "@/lib/roles";
 export default async function DashboardLayout({ children }: { children: ReactNode }) {
   // Proxy iyimser yönlendirme yapar; bu kontrol sunucu tarafında kesin sınırdır.
   const profile = await requireApprovedProfile();
+  const displayName = profile.full_name || profile.email;
+  const roleLine = profile.team ? `${ROLE_LABELS[profile.role]}, ${TEAM_LABELS[profile.team]}` : ROLE_LABELS[profile.role];
 
   return (
     <div className="flex min-h-full">
-      <aside className="w-56 shrink-0 border-r border-zinc-200 bg-white print:hidden">
-        <div className="border-b border-zinc-200 px-4 py-3">
-          <span className="text-sm font-semibold">Mikro-ERP</span>
+      <aside className="shell-surface sticky top-0 flex h-screen w-60 shrink-0 flex-col border-r border-shell-line text-star print:hidden">
+        <div className="flex items-center gap-3 px-5 pt-6 pb-8">
+          <OrbitMark />
+          <div>
+            <div className="font-display text-[1.5rem] leading-none font-medium tracking-wide text-star">Mikro-ERP</div>
+            <div className="mt-1 text-xs text-star/55">Parça ve bütçe masası</div>
+          </div>
         </div>
-        <SidebarNav showMembers={canManageMembers(profile.role)} />
-      </aside>
 
-      <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex items-center justify-end gap-4 border-b border-zinc-200 bg-white px-6 py-2.5 print:hidden">
-          <div className="text-right">
-            <div className="text-sm font-medium">{profile.full_name || profile.email}</div>
-            <div className="text-xs text-zinc-500">
-              {ROLE_LABELS[profile.role]}
-              {profile.team ? ` · ${TEAM_LABELS[profile.team]}` : ""}
-            </div>
+        <SidebarNav showMembers={canManageMembers(profile.role)} />
+
+        <div className="mt-auto flex items-center gap-3 border-t border-shell-line bg-shell-deep/60 px-5 py-4">
+          <div className="min-w-0 flex-1">
+            <div className="truncate text-sm font-medium text-star">{displayName}</div>
+            <div className="truncate text-xs text-star/55">{roleLine}</div>
           </div>
           <form action={signOut}>
             <button
               type="submit"
-              title="Çıkış Yap"
-              aria-label="Çıkış Yap"
-              className="rounded-md border border-zinc-300 p-1.5 text-zinc-600 hover:bg-zinc-50"
+              title="Çıkış yap"
+              aria-label="Çıkış yap"
+              className="rounded-md border border-shell-line p-1.5 text-star/70 outline-none transition-colors hover:border-orbit hover:text-star focus-visible:ring-2 focus-visible:ring-signal/70"
             >
               <LogOut className="h-4 w-4" strokeWidth={1.75} />
             </button>
           </form>
-        </header>
-        <main className="flex-1 p-6 print:p-0">{children}</main>
-      </div>
+        </div>
+      </aside>
+
+      <main className="min-w-0 flex-1 px-8 py-7 print:p-0">{children}</main>
     </div>
+  );
+}
+
+/** Marka işareti: eğik bir yörünge ve üzerindeki uydu. */
+function OrbitMark() {
+  return (
+    <svg aria-hidden viewBox="0 0 32 32" className="size-8 shrink-0">
+      <circle cx="16" cy="16" r="4.5" className="fill-star" />
+      <ellipse cx="16" cy="16" rx="14" ry="6" transform="rotate(-28 16 16)" className="fill-none stroke-orbit" strokeWidth="1.25" />
+      <circle cx="27.4" cy="9.6" r="2.2" className="fill-signal" />
+    </svg>
   );
 }

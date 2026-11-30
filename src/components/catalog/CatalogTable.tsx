@@ -213,7 +213,7 @@ export function CatalogTable({ parts, role }: CatalogTableProps) {
       </div>
 
       {notice && (
-        <p role="status" className="rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800">
+        <p role="status" className="rounded-md border border-emerald-400/35 bg-emerald-400/10 px-3 py-2 text-sm text-emerald-300">
           {notice}{" "}
           <Link href="/orders" className="font-medium underline">
             Siparişlere git

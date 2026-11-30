@@ -39,7 +39,7 @@ export function DataTable<TData>({ table, emptyMessage }: { table: TanstackTable
   const rows = table.getRowModel().rows;
 
   return (
-    <div className="rounded-lg border bg-white">
+    <div className="rounded-lg border bg-card">
       <Table>
         <TableHeader className="bg-muted/50">
           {table.getHeaderGroups().map((group) => (

@@ -53,16 +53,39 @@ type Dialog =
 
 const FILTERS: Filter[] = ["all", "pending", "approved", "ordered", "delivered", "rejected"];
 
+// Durum renkleri Astro UXDS'in sıcaklık ölçeğini izler: bekleyen "dikkat" (sarı), ilerleyen "hazır" (mavi tonları),
+// tamamlanan "normal" (yeşil), reddedilen "kritik" (kırmızı). Renk her zaman etiketle birlikte gösterilir.
 const STATUS_STYLES: Record<OrderStatus, string> = {
-  pending: "border-amber-200 bg-amber-50 text-amber-800",
-  approved: "border-sky-200 bg-sky-50 text-sky-800",
-  ordered: "border-blue-200 bg-blue-50 text-blue-800",
-  delivered: "border-emerald-200 bg-emerald-50 text-emerald-800",
-  rejected: "border-red-200 bg-red-50 text-red-700",
+  pending: "border-yellow-300/40 bg-yellow-300/10 text-yellow-200",
+  approved: "border-cyan-300/40 bg-cyan-300/10 text-cyan-200",
+  ordered: "border-indigo-300/40 bg-indigo-300/10 text-indigo-200",
+  delivered: "border-emerald-300/40 bg-emerald-300/10 text-emerald-200",
+  rejected: "border-red-400/40 bg-red-400/10 text-red-300",
 };
 
+/** Siparişin akıştaki adımı: talep → onay → satın alma → teslim. Reddedilen 0 döner. */
+const STAGE: Record<OrderStatus, number> = { pending: 1, approved: 2, ordered: 3, delivered: 4, rejected: 0 };
+const STAGE_LABELS = ["Talep", "Onay", "Satın alma", "Teslim"];
+
+function StageTrack({ status }: { status: OrderStatus }) {
+  const stage = STAGE[status];
+  if (stage === 0) return null;
+  return (
+    <div
+      className="mt-1.5 flex gap-[3px]"
+      role="img"
+      aria-label={`Adım ${stage}/4: ${STAGE_LABELS[stage - 1]}`}
+      title={STAGE_LABELS.map((l, i) => `${i < stage ? "✓" : "·"} ${l}`).join("  ")}
+    >
+      {STAGE_LABELS.map((l, i) => (
+        <span key={l} className={`h-[3px] w-4 rounded-full ${i < stage ? "bg-signal" : "bg-border"}`} />
+      ))}
+    </div>
+  );
+}
+
 /** Arama kutusunun taradığı sütunlar. */
-const SEARCHABLE = new Set(["item_name", "team", "requester"]);
+const SEARCHABLE = new Set(["item_name", "team", "requester", "approver"]);
 const canGlobalFilter = (column: Column<Order>) => SEARCHABLE.has(column.id);
 const getRowId = (o: Order) => o.id;
 const DEFAULT_SORT: SortingState = [{ id: "created_at", desc: true }];
@@ -134,7 +157,7 @@ export function OrdersTable({ orders, names, currentUserId, role }: OrdersTableP
                   )}
                 </div>
                 {o.status === "rejected" && o.reject_reason && (
-                  <div className="mt-0.5 text-xs text-red-700">Gerekçe: {o.reject_reason}</div>
+                  <div className="mt-0.5 text-xs text-red-300">Gerekçe: {o.reject_reason}</div>
                 )}
               </>
             );
@@ -152,6 +175,28 @@ export function OrdersTable({ orders, names, currentUserId, role }: OrdersTableP
           cell: ({ getValue }) => <span className="text-muted-foreground">{getValue()}</span>,
           sortingFn:"text",
         }),
+        helper.accessor(
+          (o) => {
+            // Onaylayan yalnızca onaylanmış hattaki siparişlerde anlamlıdır (onaylandı → satın alındı → teslim).
+            if (!o.approved_by || o.status === "pending" || o.status === "rejected") return "";
+            return o.approved_by === currentUserId ? "Siz" : (names[o.approved_by] ?? "—");
+          },
+          {
+            id: "approver",
+            header: ({ column }) => <SortableHeader column={column}>Onaylayan</SortableHeader>,
+            cell: ({ getValue, row }) => {
+              const name = getValue();
+              if (!name) return <span className="text-muted-foreground/60">—</span>;
+              return (
+                <div className="leading-tight">
+                  <div>{name}</div>
+                  <div className="text-xs text-muted-foreground">{formatDate(row.original.finance_approved_at)}</div>
+                </div>
+              );
+            },
+            sortingFn: "text",
+          }
+        ),
         helper.accessor("quantity", {
           header: ({ column }) => <SortableHeader column={column}>Adet</SortableHeader>,
           cell: ({ getValue }) => getValue(),
@@ -171,9 +216,12 @@ export function OrdersTable({ orders, names, currentUserId, role }: OrdersTableP
           cell: ({ getValue }) => {
             const s = getValue();
             return (
-              <Badge variant="outline" className={STATUS_STYLES[s]}>
-                {ORDER_STATUS_LABELS[s]}
-              </Badge>
+              <div className="inline-flex flex-col">
+                <Badge variant="outline" className={STATUS_STYLES[s]}>
+                  {ORDER_STATUS_LABELS[s]}
+                </Badge>
+                <StageTrack status={s} />
+              </div>
             );
           },
         }),
@@ -282,11 +330,11 @@ export function OrdersTable({ orders, names, currentUserId, role }: OrdersTableP
               onClick={() => setStatusFilter(f)}
               aria-pressed={filter === f}
               className={`-mb-px border-b-2 px-3 py-1.5 text-sm ${
-                filter === f ? "border-zinc-900 font-medium text-zinc-900" : "border-transparent text-zinc-500 hover:text-zinc-800"
+                filter === f ? "border-signal font-medium text-foreground" : "border-transparent text-muted-foreground hover:text-foreground"
               }`}
             >
               {f === "all" ? "Tümü" : ORDER_STATUS_LABELS[f]}
-              <span className="ml-1.5 text-xs text-zinc-400">{counts[f]}</span>
+              <span className="ml-1.5 text-xs text-muted-foreground/70">{counts[f]}</span>
             </button>
           ))}
         </div>

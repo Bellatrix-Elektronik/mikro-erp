@@ -23,19 +23,19 @@ export function MembersBoard({ pending, approved }: { pending: UserProfile[]; ap
     <section className="space-y-6">
       <div>
         <h1 className="text-lg font-semibold">Üye Onayları</h1>
-        <p className="text-sm text-zinc-500">Bekleyen başvuruları inceleyip rol ve departman atayarak onaylayın.</p>
+        <p className="text-sm text-muted-foreground">Bekleyen başvuruları inceleyip rol ve departman atayarak onaylayın.</p>
       </div>
 
       <div className="space-y-2">
         <h2 className="text-sm font-semibold">
-          Bekleyen Başvurular <span className="font-normal text-zinc-400">{pending.length}</span>
+          Bekleyen Başvurular <span className="font-normal text-muted-foreground/70">{pending.length}</span>
         </h2>
         {pending.length === 0 ? (
-          <p className="rounded-lg border border-zinc-200 bg-white px-4 py-8 text-center text-sm text-zinc-500">
+          <p className="rounded-lg border border-border bg-card px-4 py-8 text-center text-sm text-muted-foreground">
             Bekleyen başvuru yok.
           </p>
         ) : (
-          <ul className="divide-y divide-zinc-100 rounded-lg border border-zinc-200 bg-white">
+          <ul className="divide-y divide-border rounded-lg border border-border bg-card">
             {pending.map((u) => (
               <PendingRow key={u.id} user={u} />
             ))}
@@ -45,9 +45,9 @@ export function MembersBoard({ pending, approved }: { pending: UserProfile[]; ap
 
       <div className="space-y-2">
         <h2 className="text-sm font-semibold">
-          Onaylı Üyeler <span className="font-normal text-zinc-400">{approved.length}</span>
+          Onaylı Üyeler <span className="font-normal text-muted-foreground/70">{approved.length}</span>
         </h2>
-        <div className="rounded-lg border bg-white">
+        <div className="rounded-lg border bg-card">
           <Table>
             <TableHeader className="bg-muted/50">
               <TableRow className="hover:bg-transparent">
@@ -97,12 +97,12 @@ function PendingRow({ user }: { user: UserProfile }) {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="font-medium">{user.full_name || "(ad girilmemiş)"}</div>
-          <div className="text-sm text-zinc-600">{user.email}</div>
-          <div className="mt-1 text-xs text-zinc-500">
-            Başvurduğu birim: <span className="text-zinc-700">{appliedFor(user)}</span> · {formatDate(user.created_at)}
+          <div className="text-sm text-muted-foreground">{user.email}</div>
+          <div className="mt-1 text-xs text-muted-foreground">
+            Başvurduğu birim: <span className="text-foreground/85">{appliedFor(user)}</span> · {formatDate(user.created_at)}
           </div>
           {user.application_note && (
-            <p className="mt-1.5 max-w-xl whitespace-pre-line rounded-md bg-zinc-50 px-2.5 py-1.5 text-sm text-zinc-700">
+            <p className="mt-1.5 max-w-xl whitespace-pre-line rounded-md bg-muted px-2.5 py-1.5 text-sm text-foreground/85">
               {user.application_note}
             </p>
           )}

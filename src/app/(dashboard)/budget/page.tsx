@@ -1,12 +1,13 @@
 import type { ReactNode } from "react";
-import { AlertTriangle } from "lucide-react";
 import { requireApprovedProfile } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { loadRequesterNames } from "@/lib/requesterNames";
+import { BudgetHero } from "@/components/budget/BudgetHero";
 import { BudgetToolbar } from "@/components/budget/BudgetToolbar";
+import { CumulativeChart, MonthlyByTeamChart } from "@/components/budget/BudgetCharts";
 import { percent, summarizeBudget } from "@/lib/budget";
 import { formatDate, formatTRY } from "@/lib/money";
-import { ORDER_STATUS_LABELS, ROLE_LABELS, TEAM_LABELS } from "@/lib/roles";
+import { ORDER_STATUS_LABELS, ROLE_LABELS, TEAM_COLORS, TEAM_LABELS } from "@/lib/roles";
 import type { OrderStatus, TeamType } from "@/lib/supabase/database.types";
 
 const STATUS_ORDER: OrderStatus[] = ["pending", "approved", "ordered", "delivered", "rejected"];
@@ -29,7 +30,7 @@ export default async function BudgetPage() {
   const loadError = settingsRes.error ?? ordersRes.error;
   if (loadError || !settingsRes.data || !ordersRes.data) {
     return (
-      <p role="alert" className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+      <p role="alert" className="rounded-md border border-red-400/35 bg-red-400/10 px-3 py-2 text-sm text-red-300">
         Bütçe verileri yüklenemedi{loadError ? `: ${loadError.message}` : "."}
       </p>
     );
@@ -43,87 +44,64 @@ export default async function BudgetPage() {
   const canEdit = profile.role === "finance" || profile.role === "executive";
   const teams = teamScoped && profile.team ? [profile.team] : TEAMS;
 
-  const remaining = limit - s.committed;
   const usedPct = percent(s.committed, limit);
   const pendingPct = percent(s.pending, limit);
   const projectedOver = s.committed + s.pending > limit;
-  const maxMonth = Math.max(1, ...s.months.map((m) => m.committed));
   const generatedAt = formatDate(new Date().toISOString());
 
   return (
     <section className="space-y-6 print:space-y-4">
       <div className="flex items-start justify-between gap-4">
         <div>
-          <h1 className="text-lg font-semibold">Bütçe ve Raporlama</h1>
-          <p className="text-sm text-zinc-500">
+          <h1>Bütçe ve Raporlama</h1>
+          <p className="text-sm text-muted-foreground">
             {settings.season_name}
-            {teamScoped && profile.team ? ` · ${TEAM_LABELS[profile.team]} takım özeti` : ""}
+            {teamScoped && profile.team ? `, ${TEAM_LABELS[profile.team]} takım özeti` : ""}
           </p>
-          <p className="hidden text-xs text-zinc-500 print:block">
+          <p className="hidden text-xs text-muted-foreground print:block">
             Rapor tarihi: {generatedAt} · Hazırlayan: {profile.full_name || profile.email} ({ROLE_LABELS[profile.role]})
           </p>
         </div>
         <BudgetToolbar canEdit={canEdit} seasonName={settings.season_name} limitCents={limit} />
       </div>
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 print:grid-cols-4">
-        <Kpi label="Sezon limiti" value={formatTRY(limit)} />
-        <Kpi
-          label={teamScoped ? "Takımınızın harcaması" : "Taahhüt edilen"}
-          value={formatTRY(s.committed)}
-          hint={`Limitin ${pct(usedPct)}'i · onaylı, satın alınan, teslim edilen`}
-        />
-        {teamScoped ? (
-          <Kpi label="Takımınızın bekleyen talepleri" value={formatTRY(s.pending)} hint={`${s.byStatus.pending.count} talep`} />
-        ) : (
-          <Kpi label="Kalan" value={formatTRY(remaining)} hint={`Limitin ${pct(percent(remaining, limit))}'i`} />
-        )}
-        {teamScoped ? (
-          <Kpi label="Sipariş sayısı" value={String(orders.length)} hint="Tüm durumlar" />
-        ) : (
-          <Kpi label="Onay bekleyen" value={formatTRY(s.pending)} hint={`${s.byStatus.pending.count} talep`} />
-        )}
+      <BudgetHero
+        limit={limit}
+        committed={s.committed}
+        pending={s.pending}
+        pendingCount={s.byStatus.pending.count}
+        orderCount={orders.length}
+        usedPct={usedPct}
+        pendingPct={pendingPct}
+        teamLabel={teamScoped && profile.team ? TEAM_LABELS[profile.team] : null}
+        warning={
+          teamScoped
+            ? null
+            : projectedOver
+              ? "Bekleyen taleplerin tamamı onaylanırsa sezon limiti aşılır. Limiti aşan onaylar sistem tarafından reddedilir."
+              : usedPct >= WARN_THRESHOLD
+                ? `Sezon limitinin ${pct(usedPct)}'i kullanıldı.`
+                : null
+        }
+      />
+
+      <div className="grid gap-6 lg:grid-cols-2 print:grid-cols-2">
+        <Panel title={teamScoped ? "Aylık harcama (onay tarihine göre)" : "Aylık harcama, departmanlara göre (onay tarihine göre)"}>
+          {s.months.length === 0 ? (
+            <p className="text-sm text-muted-foreground">Henüz onaylanmış harcama yok.</p>
+          ) : (
+            <MonthlyByTeamChart months={s.months} teams={teams} />
+          )}
+        </Panel>
+
+        <Panel title={teamScoped ? "Takımınızın birikimli harcaması" : "Birikimli harcama ve sezon limiti"}>
+          {s.months.length === 0 ? (
+            <p className="text-sm text-muted-foreground">Henüz onaylanmış harcama yok.</p>
+          ) : (
+            <CumulativeChart months={s.months} limitCents={limit} />
+          )}
+        </Panel>
       </div>
-
-      <Panel title={teamScoped ? "Takımınızın sezon limitine katkısı" : "Limit kullanımı"}>
-        <div
-          className="flex h-3 w-full gap-0.5 overflow-hidden rounded bg-zinc-100"
-          role="img"
-          aria-label={`Taahhüt edilen ${pct(usedPct)}, onay bekleyen ${pct(pendingPct)}`}
-        >
-          {usedPct > 0 && (
-            <div
-              className="h-full rounded-sm bg-zinc-800"
-              style={{ width: `${Math.min(usedPct, 100)}%` }}
-              title={`Taahhüt edilen: ${formatTRY(s.committed)}`}
-            />
-          )}
-          {pendingPct > 0 && usedPct < 100 && (
-            <div
-              className="h-full rounded-sm bg-zinc-400"
-              style={{ width: `${Math.min(pendingPct, 100 - usedPct)}%` }}
-              title={`Onay bekleyen: ${formatTRY(s.pending)}`}
-            />
-          )}
-        </div>
-        <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-zinc-600">
-          <Legend swatch="bg-zinc-800" label={`Taahhüt edilen · ${pct(usedPct)}`} />
-          <Legend swatch="bg-zinc-400" label={`Onay bekleyen · ${pct(pendingPct)}`} />
-          <Legend swatch="border border-zinc-200 bg-zinc-100" label="Boş limit" />
-        </div>
-
-        {!teamScoped && (usedPct >= WARN_THRESHOLD || projectedOver) && (
-          <p className="mt-3 flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
-            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={1.75} />
-            <span>
-              <span className="font-medium">Uyarı: </span>
-              {projectedOver
-                ? "Bekleyen taleplerin tamamı onaylanırsa sezon limiti aşılır; limiti aşan onaylar sistem tarafından reddedilir."
-                : `Sezon limitinin ${pct(usedPct)}'i kullanıldı.`}
-            </span>
-          </p>
-        )}
-      </Panel>
 
       <div className="grid gap-6 lg:grid-cols-2 print:grid-cols-2">
         <Panel title="Departman bazında harcama">
@@ -134,17 +112,20 @@ export default async function BudgetPage() {
               return (
                 <li key={t}>
                   <div className="mb-1 flex items-baseline justify-between text-sm">
-                    <span className="font-medium">{TEAM_LABELS[t]}</span>
-                    <span className="tabular-nums text-zinc-700">{formatTRY(team.committed)}</span>
+                    <span className="inline-flex items-center gap-1.5 font-medium">
+                      <span className="inline-block h-2.5 w-2.5 rounded-sm" style={{ background: TEAM_COLORS[t] }} />
+                      {TEAM_LABELS[t]}
+                    </span>
+                    <span className="tabular-nums text-foreground/85">{formatTRY(team.committed)}</span>
                   </div>
-                  <div className="h-2 w-full rounded bg-zinc-100">
+                  <div className="h-2 w-full rounded bg-muted">
                     <div
-                      className="h-full rounded bg-zinc-700"
-                      style={{ width: `${Math.min(share, 100)}%` }}
+                      className="h-full rounded"
+                      style={{ width: `${Math.min(share, 100)}%`, background: TEAM_COLORS[t] }}
                       title={`${TEAM_LABELS[t]}: ${formatTRY(team.committed)} (limitin ${pct(share)}'i)`}
                     />
                   </div>
-                  <div className="mt-1 text-xs text-zinc-500">
+                  <div className="mt-1 text-xs text-muted-foreground">
                     Limitin {pct(share)}'i · {team.count} sipariş · bekleyen {formatTRY(team.pending)}
                   </div>
                 </li>
@@ -153,88 +134,68 @@ export default async function BudgetPage() {
           </ul>
         </Panel>
 
-        <Panel title="Aylık harcama (onay tarihine göre)">
-          {s.months.length === 0 ? (
-            <p className="text-sm text-zinc-500">Henüz onaylanmış harcama yok.</p>
-          ) : (
-            <ul className="space-y-2">
-              {s.months.map((m) => (
-                <li key={m.key} className="grid grid-cols-[5.5rem_1fr_auto] items-center gap-3 text-sm">
-                  <span className="text-zinc-600">{m.label}</span>
-                  <div className="h-2 rounded bg-zinc-100">
-                    <div
-                      className="h-full rounded bg-zinc-700"
-                      style={{ width: `${(m.committed / maxMonth) * 100}%` }}
-                      title={`${m.label}: ${formatTRY(m.committed)}`}
-                    />
-                  </div>
-                  <span className="tabular-nums text-zinc-700">{formatTRY(m.committed)}</span>
-                </li>
+        <Panel title="Durum özeti">
+          <table className="w-full text-sm">
+            <thead className="text-left text-xs font-medium text-muted-foreground">
+              <tr>
+                <th className="py-1.5">Durum</th>
+                <th className="py-1.5 text-right">Adet</th>
+                <th className="py-1.5 text-right">Tutar</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border">
+              {STATUS_ORDER.map((st) => (
+                <tr key={st}>
+                  <td className="py-1.5">{ORDER_STATUS_LABELS[st]}</td>
+                  <td className="py-1.5 text-right tabular-nums">{s.byStatus[st].count}</td>
+                  <td className="py-1.5 text-right tabular-nums">{formatTRY(s.byStatus[st].cents)}</td>
+                </tr>
               ))}
-            </ul>
-          )}
+            </tbody>
+          </table>
         </Panel>
       </div>
-
-      <Panel title="Durum özeti">
-        <table className="w-full text-sm">
-          <thead className="text-left text-xs font-medium text-zinc-500">
-            <tr>
-              <th className="py-1.5">Durum</th>
-              <th className="py-1.5 text-right">Adet</th>
-              <th className="py-1.5 text-right">Tutar</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-zinc-100">
-            {STATUS_ORDER.map((st) => (
-              <tr key={st}>
-                <td className="py-1.5">{ORDER_STATUS_LABELS[st]}</td>
-                <td className="py-1.5 text-right tabular-nums">{s.byStatus[st].count}</td>
-                <td className="py-1.5 text-right tabular-nums">{formatTRY(s.byStatus[st].cents)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </Panel>
 
       <Panel title="Harcama dökümü">
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
-            <thead className="border-b border-zinc-200 text-left text-xs font-medium text-zinc-500">
+            <thead className="border-b border-border text-left text-xs font-medium text-muted-foreground">
               <tr>
                 <th className="px-2 py-1.5">Onay Tarihi</th>
                 <th className="px-2 py-1.5">Ürün</th>
                 <th className="px-2 py-1.5">Departman</th>
                 <th className="px-2 py-1.5">Talep Eden</th>
+                <th className="px-2 py-1.5">Onaylayan</th>
                 <th className="px-2 py-1.5">Durum</th>
                 <th className="px-2 py-1.5 text-right">Adet</th>
                 <th className="px-2 py-1.5 text-right">Tutar</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-zinc-100">
+            <tbody className="divide-y divide-border">
               {s.committedOrders.length === 0 && (
                 <tr>
-                  <td colSpan={7} className="px-2 py-6 text-center text-zinc-500">
+                  <td colSpan={8} className="px-2 py-6 text-center text-muted-foreground">
                     Henüz onaylanmış harcama yok.
                   </td>
                 </tr>
               )}
               {s.committedOrders.map((o) => (
                 <tr key={o.id} className="break-inside-avoid">
-                  <td className="whitespace-nowrap px-2 py-1.5 text-zinc-600">{formatDate(o.finance_approved_at ?? o.created_at)}</td>
+                  <td className="whitespace-nowrap px-2 py-1.5 text-muted-foreground">{formatDate(o.finance_approved_at ?? o.created_at)}</td>
                   <td className="px-2 py-1.5">{o.item_name}</td>
-                  <td className="px-2 py-1.5 text-zinc-600">{TEAM_LABELS[o.team]}</td>
-                  <td className="px-2 py-1.5 text-zinc-600">{names[o.requested_by] ?? "—"}</td>
-                  <td className="px-2 py-1.5 text-zinc-600">{ORDER_STATUS_LABELS[o.status]}</td>
+                  <td className="px-2 py-1.5 text-muted-foreground">{TEAM_LABELS[o.team]}</td>
+                  <td className="px-2 py-1.5 text-muted-foreground">{names[o.requested_by] ?? "—"}</td>
+                  <td className="px-2 py-1.5 text-muted-foreground">{o.approved_by ? (names[o.approved_by] ?? "—") : "—"}</td>
+                  <td className="px-2 py-1.5 text-muted-foreground">{ORDER_STATUS_LABELS[o.status]}</td>
                   <td className="px-2 py-1.5 text-right tabular-nums">{o.quantity}</td>
                   <td className="whitespace-nowrap px-2 py-1.5 text-right tabular-nums">{formatTRY(o.total_price_cents)}</td>
                 </tr>
               ))}
             </tbody>
             {s.committedOrders.length > 0 && (
-              <tfoot className="border-t border-zinc-300 font-medium">
+              <tfoot className="border-t border-border font-medium">
                 <tr>
-                  <td colSpan={6} className="px-2 py-1.5 text-right">
+                  <td colSpan={7} className="px-2 py-1.5 text-right">
                     Toplam
                   </td>
                   <td className="whitespace-nowrap px-2 py-1.5 text-right tabular-nums">{formatTRY(s.committed)}</td>
@@ -248,30 +209,11 @@ export default async function BudgetPage() {
   );
 }
 
-function Kpi({ label, value, hint }: { label: string; value: string; hint?: string }) {
-  return (
-    <div className="rounded-lg border border-zinc-200 bg-white px-4 py-3">
-      <div className="text-xs text-zinc-500">{label}</div>
-      <div className="mt-1 text-xl font-semibold tabular-nums">{value}</div>
-      {hint && <div className="mt-0.5 text-xs text-zinc-500">{hint}</div>}
-    </div>
-  );
-}
-
 function Panel({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <div className="break-inside-avoid rounded-lg border border-zinc-200 bg-white p-4">
+    <div className="break-inside-avoid rounded-lg border border-border bg-card p-4">
       <h2 className="mb-3 text-sm font-semibold">{title}</h2>
       {children}
     </div>
-  );
-}
-
-function Legend({ swatch, label }: { swatch: string; label: string }) {
-  return (
-    <span className="inline-flex items-center gap-1.5">
-      <span className={`inline-block h-2.5 w-2.5 rounded-sm ${swatch}`} />
-      {label}
-    </span>
   );
 }

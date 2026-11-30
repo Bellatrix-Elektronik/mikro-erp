@@ -5,10 +5,10 @@ import type { createClient } from "@/lib/supabase/server";
 type ServerClient = Awaited<ReturnType<typeof createClient>>;
 
 /**
- * Sipariş tablolarındaki "Talep Eden" sütunu için kullanıcı kimliği → görünen ad haritası.
+ * Sipariş tablolarındaki "Talep Eden" ve "Onaylayan" sütunları için kullanıcı kimliği → görünen ad haritası.
  *
  * users RLS'i mühendise Kaptanın satırını göstermez; bu yüzden okunabilen kullanıcılar
- * order_requester_names() RPC'si ile tamamlanır (yalnızca görünen siparişlerin talep edenleri,
+ * order_requester_names() RPC'si ile tamamlanır (yalnızca görünen siparişlerin talep edenleri ve onaylayanları,
  * yalnızca ad soyad). RPC henüz veritabanında yoksa okunabilen kullanıcılarla yetinilir.
  */
 export async function loadRequesterNames(supabase: ServerClient): Promise<Record<string, string>> {

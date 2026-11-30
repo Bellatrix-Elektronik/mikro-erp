@@ -12,14 +12,14 @@ import { FormField } from "@/components/ui/form-field";
 function FormFeedback({ state }: { state: AuthFormState }) {
   if (state.error) {
     return (
-      <p role="alert" className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
+      <p role="alert" className="rounded-md border border-red-400/35 bg-red-400/10 px-3 py-2 text-xs text-red-300">
         {state.error}
       </p>
     );
   }
   if (state.message) {
     return (
-      <p role="status" className="rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-800">
+      <p role="status" className="rounded-md border border-emerald-400/35 bg-emerald-400/10 px-3 py-2 text-xs text-emerald-300">
         {state.message}
       </p>
     );
@@ -34,14 +34,14 @@ export function AuthForms({ initialError }: { initialError?: string }) {
 
   return (
     <div className="space-y-5">
-      <div className="flex border-b border-zinc-200 text-sm">
+      <div className="flex border-b border-border text-sm">
         {(["login", "register"] as const).map((key) => (
           <button
             key={key}
             type="button"
             onClick={() => setTab(key)}
             className={`-mb-px border-b-2 px-3 pb-2 font-medium ${
-              tab === key ? "border-zinc-900 text-zinc-900" : "border-transparent text-zinc-500 hover:text-zinc-700"
+              tab === key ? "border-signal text-foreground" : "border-transparent text-muted-foreground hover:text-foreground"
             }`}
           >
             {key === "login" ? "Giriş" : "Üyelik Başvurusu"}
