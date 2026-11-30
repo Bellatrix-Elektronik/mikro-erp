@@ -1,6 +1,7 @@
 import type { EmailOtpType } from "@supabase/supabase-js";
 import { NextResponse, type NextRequest } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { HOME_PATH } from "@/lib/paths";
 
 // E-posta doğrulama bağlantısının döndüğü uç nokta (token_hash veya PKCE code akışı).
 export async function GET(request: NextRequest) {
@@ -21,6 +22,6 @@ export async function GET(request: NextRequest) {
   }
 
   // Onaysız kullanıcıyı proxy /waiting-room'a yönlendirir.
-  const target = ok ? "/orders" : "/login?error=confirm";
+  const target = ok ? HOME_PATH : "/login?error=confirm";
   return NextResponse.redirect(new URL(target, request.url));
 }

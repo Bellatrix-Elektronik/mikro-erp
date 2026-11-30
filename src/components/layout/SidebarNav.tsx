@@ -8,7 +8,10 @@ interface NavItem {
   label: string;
 }
 
+const INBOX_HREF = "/inbox";
+
 const BASE_ITEMS: NavItem[] = [
+  { href: INBOX_HREF, label: "Beni Bekleyenler" },
   { href: "/orders", label: "Siparişler" },
   { href: "/catalog", label: "Parça Kataloğu" },
   { href: "/budget", label: "Bütçe ve Raporlama" },
@@ -20,7 +23,7 @@ const MEMBERS_ITEM: NavItem = { href: "/members", label: "Üye Onayları" };
  * Menü bir uçuş rotası gibi çizilir: sayfalar kesikli yörünge çizgisi üzerindeki ara noktalardır,
  * bulunulan sayfa kehribar renkli dolu noktayla işaretlenir.
  */
-export function SidebarNav({ showMembers }: { showMembers: boolean }) {
+export function SidebarNav({ showMembers, inboxCount }: { showMembers: boolean; inboxCount: number }) {
   const pathname = usePathname();
   const items = showMembers ? [...BASE_ITEMS, MEMBERS_ITEM] : BASE_ITEMS;
 
@@ -57,6 +60,14 @@ export function SidebarNav({ showMembers }: { showMembers: boolean }) {
                   />
                 </span>
                 {label}
+                {href === INBOX_HREF && inboxCount > 0 && (
+                  <span
+                    aria-label={`${inboxCount} bekleyen iş`}
+                    className="ml-auto rounded-full bg-signal px-1.5 py-px text-xs font-medium text-primary-foreground tabular-nums"
+                  >
+                    {inboxCount}
+                  </span>
+                )}
               </Link>
             </li>
           );

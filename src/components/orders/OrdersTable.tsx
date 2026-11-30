@@ -456,7 +456,8 @@ export function OrdersTable({ orders, names, currentUserId, role }: OrdersTableP
   );
 }
 
-function InvoiceDialog({
+/** Onay ve satın alma penceresi; Beni Bekleyenler sayfası da kullanır. */
+export function InvoiceDialog({
   order,
   mode,
   error,
@@ -518,7 +519,8 @@ function InvoiceDialog({
   );
 }
 
-function RejectDialog({
+/** Gerekçeli ret penceresi; Beni Bekleyenler sayfası da kullanır. */
+export function RejectDialog({
   order,
   error,
   pending,

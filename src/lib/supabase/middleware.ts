@@ -5,7 +5,7 @@ import { getSupabaseEnv } from "./env";
 
 const LOGIN_PATH = "/login";
 const WAITING_ROOM_PATH = "/waiting-room";
-const HOME_PATH = "/orders";
+import { HOME_PATH } from "@/lib/paths";
 
 function isAuthCallback(pathname: string) {
   return pathname.startsWith("/auth/");
@@ -25,7 +25,7 @@ function redirectPreservingCookies(request: NextRequest, response: NextResponse,
  * Her istekte Supabase oturumunu yeniler ve iyimser (optimistic) yönlendirme yapar:
  *  - Oturum yok            -> /login
  *  - is_approved = false   -> /waiting-room
- *  - Onaylı kullanıcı /login veya /waiting-room'a gelirse -> /orders
+ *  - Onaylı kullanıcı /login veya /waiting-room'a gelirse -> HOME_PATH (/inbox)
  *
  * Bu yalnızca bir kullanıcı deneyimi katmanıdır; asıl yetki sınırı PostgreSQL RLS + trigger'lardır
  * ve sunucu layout'ları (src/lib/auth.ts) aynı kontrolü tekrar yapar.

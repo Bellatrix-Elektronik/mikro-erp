@@ -144,6 +144,6 @@ export async function orderFromPart(partId: string, quantity: number): Promise<C
   });
   if (error) return { ok: false, error: toMessage(error) };
 
-  revalidatePath("/orders");
+  revalidatePath("/", "layout"); // Siparişler, Beni Bekleyenler ve menü sayacı birlikte yenilenir
   return { ok: true };
 }

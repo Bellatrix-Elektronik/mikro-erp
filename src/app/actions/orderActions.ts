@@ -85,7 +85,7 @@ export async function createOrder(_prev: OrderFormState, formData: FormData): Pr
   const { error } = await supabase.from("orders").insert({ ...parsed.data, team });
   if (error) return { error: toMessage(error) };
 
-  revalidatePath("/orders");
+  revalidatePath("/", "layout"); // Siparişler, Beni Bekleyenler ve menü sayacı birlikte yenilenir
   return { ok: true };
 }
 
@@ -107,7 +107,7 @@ export async function updatePendingOrder(
   if (error) return { error: toMessage(error) };
   if (!data?.length) return { error: NO_ROWS_ERROR };
 
-  revalidatePath("/orders");
+  revalidatePath("/", "layout"); // Siparişler, Beni Bekleyenler ve menü sayacı birlikte yenilenir
   return { ok: true };
 }
 
@@ -122,7 +122,7 @@ export async function cancelOrder(orderId: string): Promise<ActionResult> {
   if (error) return { ok: false, error: toMessage(error) };
   if (!data?.length) return { ok: false, error: NO_ROWS_ERROR };
 
-  revalidatePath("/orders");
+  revalidatePath("/", "layout"); // Siparişler, Beni Bekleyenler ve menü sayacı birlikte yenilenir
   return { ok: true };
 }
 
@@ -154,7 +154,7 @@ async function advanceWithInvoice(
   if (error) return { ok: false, error: toMessage(error) };
   if (!data?.length) return { ok: false, error: NO_ROWS_ERROR };
 
-  revalidatePath("/orders");
+  revalidatePath("/", "layout"); // Siparişler, Beni Bekleyenler ve menü sayacı birlikte yenilenir
   return { ok: true };
 }
 
@@ -177,7 +177,7 @@ export async function markDelivered(orderId: string): Promise<ActionResult> {
   if (error) return { ok: false, error: toMessage(error) };
   if (!data?.length) return { ok: false, error: NO_ROWS_ERROR };
 
-  revalidatePath("/orders");
+  revalidatePath("/", "layout"); // Siparişler, Beni Bekleyenler ve menü sayacı birlikte yenilenir
   return { ok: true };
 }
 
@@ -197,6 +197,6 @@ export async function rejectOrder(orderId: string, reason: string): Promise<Acti
   if (error) return { ok: false, error: toMessage(error) };
   if (!data?.length) return { ok: false, error: NO_ROWS_ERROR };
 
-  revalidatePath("/orders");
+  revalidatePath("/", "layout"); // Siparişler, Beni Bekleyenler ve menü sayacı birlikte yenilenir
   return { ok: true };
 }

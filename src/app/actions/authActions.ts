@@ -3,6 +3,7 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { HOME_PATH } from "@/lib/paths";
 import type { TeamType } from "@/lib/supabase/database.types";
 
 export interface AuthFormState {
@@ -41,7 +42,7 @@ export async function signIn(_prev: AuthFormState, formData: FormData): Promise<
   }
 
   // Onay durumu kontrolünü ve /waiting-room yönlendirmesini src/proxy.ts yapar.
-  redirect("/orders");
+  redirect(HOME_PATH);
 }
 
 export async function signUp(_prev: AuthFormState, formData: FormData): Promise<AuthFormState> {

@@ -31,6 +31,6 @@ export async function approveMember(userId: string, role: string, team: string):
   });
   if (error) return { ok: false, error: error.message };
 
-  revalidatePath("/members");
+  revalidatePath("/", "layout"); // Üye Onayları, Beni Bekleyenler ve menü sayacı birlikte yenilenir
   return { ok: true };
 }

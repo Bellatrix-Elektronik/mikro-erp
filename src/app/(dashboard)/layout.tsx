@@ -3,6 +3,8 @@ import { LogOut } from "lucide-react";
 import { signOut } from "@/app/actions/authActions";
 import { SidebarNav } from "@/components/layout/SidebarNav";
 import { requireApprovedProfile } from "@/lib/auth";
+import { inboxActionCount } from "@/lib/inbox";
+import { createClient } from "@/lib/supabase/server";
 import { ROLE_LABELS, TEAM_LABELS, canManageMembers } from "@/lib/roles";
 
 export default async function DashboardLayout({ children }: { children: ReactNode }) {
@@ -10,6 +12,18 @@ export default async function DashboardLayout({ children }: { children: ReactNod
   const profile = await requireApprovedProfile();
   const displayName = profile.full_name || profile.email;
   const roleLine = profile.team ? `${ROLE_LABELS[profile.role]}, ${TEAM_LABELS[profile.team]}` : ROLE_LABELS[profile.role];
+  const isCaptain = canManageMembers(profile.role);
+
+  // Menü sayacı: Beni Bekleyenler sayfasıyla aynı kural (lib/inbox). Okumalar RLS ile kullanıcının kendi oturumundadır.
+  const supabase = await createClient();
+  const [ordersRes, applicantsRes] = await Promise.all([
+    supabase.from("orders").select("id, status, requested_by, created_at, finance_approved_at, ordered_at, rejected_at"),
+    isCaptain
+      ? supabase.from("users").select("id", { count: "exact", head: true }).eq("is_approved", false)
+      : Promise.resolve({ count: 0 }),
+  ]);
+  const inboxCount =
+    inboxActionCount(ordersRes.data ?? [], profile.role, profile.id, Date.now()) + (applicantsRes.count ?? 0);
 
   return (
     <div className="flex min-h-full">
@@ -22,7 +36,7 @@ export default async function DashboardLayout({ children }: { children: ReactNod
           </div>
         </div>
 
-        <SidebarNav showMembers={canManageMembers(profile.role)} />
+        <SidebarNav showMembers={isCaptain} inboxCount={inboxCount} />
 
         <div className="mt-auto flex items-center gap-3 border-t border-shell-line bg-shell-deep/60 px-5 py-4">
           <div className="min-w-0 flex-1">

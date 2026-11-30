@@ -2,12 +2,13 @@ import { redirect } from "next/navigation";
 import { Clock, LogOut } from "lucide-react";
 import { signOut } from "@/app/actions/authActions";
 import { getCurrentProfile } from "@/lib/auth";
+import { HOME_PATH } from "@/lib/paths";
 import { ROLE_LABELS, TEAM_LABELS } from "@/lib/roles";
 
 export default async function WaitingRoomPage() {
   const profile = await getCurrentProfile();
   if (!profile) redirect("/login");
-  if (profile.is_approved) redirect("/orders");
+  if (profile.is_approved) redirect(HOME_PATH);
 
   return (
     <main className="shell-surface flex min-h-full items-center justify-center p-6">
