@@ -22,6 +22,13 @@ export function formatDate(iso: string | null): string {
   return iso ? DATE_FORMAT.format(new Date(iso)) : "—";
 }
 
+const ISO_DAY_FORMAT = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Istanbul" });
+
+/** İstanbul saatine göre bugünün tarihi, YYYY-MM-DD (date input ve needed_by karşılaştırması için). */
+export function todayIso(now: number = Date.now()): string {
+  return ISO_DAY_FORMAT.format(new Date(now));
+}
+
 /**
  * "1.234,50", "1234,5", "1234.50" veya "1234" biçimindeki TL metnini kuruşa çevirir.
  * Geçersiz veya negatif girişte null döner.

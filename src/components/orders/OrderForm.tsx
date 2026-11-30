@@ -2,11 +2,12 @@
 
 import { useActionState, useEffect, useId, useState } from "react";
 import { createOrder, updatePendingOrder, type OrderFormState } from "@/app/actions/orderActions";
-import { centsToInput, formatTRY, parseTRYToCents } from "@/lib/money";
-import { TEAM_LABELS } from "@/lib/roles";
-import type { Order, TeamType } from "@/lib/supabase/database.types";
+import { centsToInput, formatTRY, parseTRYToCents, todayIso } from "@/lib/money";
+import { ORDER_PRIORITY_LABELS, TEAM_LABELS } from "@/lib/roles";
+import type { Order, OrderPriority, TeamType } from "@/lib/supabase/database.types";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { FormError, FormField } from "@/components/ui/form-field";
 
@@ -108,6 +109,32 @@ export function OrderForm({ order, chooseTeam, initial, onDone }: OrderFormProps
         <span className="text-muted-foreground">Tahmini toplam</span>
         <span className="font-medium tabular-nums">{total !== null ? formatTRY(total) : "—"}</span>
       </div>
+
+      <div className="grid grid-cols-2 gap-3">
+        <FormField label="Öncelik" htmlFor={`${id}-priority`}>
+          <NativeSelect id={`${id}-priority`} name="priority" defaultValue={order?.priority ?? "normal"} className="w-full">
+            {(Object.keys(ORDER_PRIORITY_LABELS) as OrderPriority[]).map((p) => (
+              <NativeSelectOption key={p} value={p}>
+                {ORDER_PRIORITY_LABELS[p]}
+              </NativeSelectOption>
+            ))}
+          </NativeSelect>
+        </FormField>
+        <FormField label="İhtiyaç tarihi (opsiyonel)" htmlFor={`${id}-needed`}>
+          <Input id={`${id}-needed`} name="needed_by" type="date" min={todayIso()} defaultValue={order?.needed_by ?? ""} />
+        </FormField>
+      </div>
+
+      <FormField label="Gerekçe (opsiyonel)" htmlFor={`${id}-why`}>
+        <Textarea
+          id={`${id}-why`}
+          name="justification"
+          rows={2}
+          maxLength={1000}
+          placeholder="Hangi alt sistem için, neden gerekli?"
+          defaultValue={order?.justification ?? ""}
+        />
+      </FormField>
 
       <FormError message={state.error} />
 

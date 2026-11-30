@@ -17,7 +17,7 @@ export default async function DashboardLayout({ children }: { children: ReactNod
   // Menü sayacı: Beni Bekleyenler sayfasıyla aynı kural (lib/inbox). Okumalar RLS ile kullanıcının kendi oturumundadır.
   const supabase = await createClient();
   const [ordersRes, applicantsRes] = await Promise.all([
-    supabase.from("orders").select("id, status, requested_by, created_at, finance_approved_at, ordered_at, rejected_at"),
+    supabase.from("orders").select("id, status, requested_by, created_at, finance_approved_at, ordered_at, rejected_at, priority"),
     isCaptain
       ? supabase.from("users").select("id", { count: "exact", head: true }).eq("is_approved", false)
       : Promise.resolve({ count: 0 }),

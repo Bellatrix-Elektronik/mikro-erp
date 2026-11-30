@@ -59,6 +59,7 @@ Bu belge, **Mikro-ERP** projesinin bağlayıcı ürün mantığını, rol sını
 
 5. **Mühendisin Kendi `pending` Talebini Geri Çekebilmesi / Düzeltebilmesi:**
    - Sipariş henüz `pending` aşamasındayken (Finans işlem yapmadan önce), siparişi açan mühendis yanlış girdiği adet/link/fiyat bilgisini güncelleyebilir veya talebi tamamen iptal edebilir (`DELETE`).
+   - Talep bağlamı (`justification` gerekçe, `needed_by` ihtiyaç tarihi, `priority` normal/yüksek/acil) da yalnızca `pending` iken düzenlenir; onaydan sonra trigger kilitler. Beni Bekleyenler işlem kuyrukları önce önceliğe, sonra bekleme süresine göre sıralanır.
 
 6. **Standart Parça Kütüphanesi (`public.parts`) Kalite Kontrolü:**
    - "Onaylı Standart Parça" kütüphanesine her mühendisin rastgele parça eklemesi kütüphaneyi standart olmaktan çıkarır.

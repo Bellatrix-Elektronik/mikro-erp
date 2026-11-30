@@ -1,6 +1,6 @@
 -- ============================================================================
 -- MIKRO-ERP POSTGRESQL & SUPABASE PRODUCTION ŞEMASI
--- Sürüm: 3.2.0 (Kilitli bütçe tavanı, Kaptan kendi siparişini onaylayabilir, requested_role/requested_team, Supabase-güvenli auth shim)
+-- Sürüm: 3.3.0 (Sipariş gerekçesi/ihtiyaç tarihi/öncelik, Kilitli bütçe tavanı, Kaptan kendi siparişini onaylayabilir, requested_role/requested_team, Supabase-güvenli auth shim)
 -- ============================================================================
 
 CREATE EXTENSION IF NOT EXISTS "pgcrypto";
@@ -61,6 +61,7 @@ DO $$ BEGIN CREATE TYPE public.user_role AS ENUM ('engineer', 'finance', 'execut
 ALTER TYPE public.user_role ADD VALUE IF NOT EXISTS 'executive';
 DO $$ BEGIN CREATE TYPE public.team_type AS ENUM ('electronics', 'mechanics'); EXCEPTION WHEN duplicate_object THEN NULL; END $$;
 DO $$ BEGIN CREATE TYPE public.order_status AS ENUM ('pending', 'approved', 'ordered', 'delivered', 'rejected'); EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+DO $$ BEGIN CREATE TYPE public.order_priority AS ENUM ('normal', 'high', 'urgent'); EXCEPTION WHEN duplicate_object THEN NULL; END $$;
 
 -- 2. 'users' TABLOSU
 CREATE TABLE IF NOT EXISTS public.users (
@@ -111,6 +112,11 @@ CREATE TABLE IF NOT EXISTS public.orders (
     approved_by UUID REFERENCES public.users(id),
     reject_reason TEXT,
 
+    -- Onaycının karar vermesi için talep bağlamı: neden gerekli, ne zamana lazım, ne kadar acil.
+    justification TEXT CHECK (justification IS NULL OR char_length(justification) <= 1000),
+    needed_by DATE,
+    priority public.order_priority NOT NULL DEFAULT 'normal',
+
     CONSTRAINT chk_item_name_length CHECK (char_length(trim(item_name)) >= 2 AND char_length(item_name) <= 255),
     CONSTRAINT chk_item_url_format CHECK (item_url IS NULL OR item_url ~* '^https?://[^\s/$.?#].[^\s]*$'),
     CONSTRAINT chk_quantity_range CHECK (quantity > 0 AND quantity <= 100000),
@@ -122,6 +128,9 @@ ALTER TABLE public.users ADD COLUMN IF NOT EXISTS application_note TEXT NOT NULL
 ALTER TABLE public.users ADD COLUMN IF NOT EXISTS requested_role public.user_role NOT NULL DEFAULT 'engineer'::public.user_role;
 ALTER TABLE public.users ADD COLUMN IF NOT EXISTS requested_team public.team_type;
 ALTER TABLE public.orders ADD COLUMN IF NOT EXISTS team public.team_type;
+ALTER TABLE public.orders ADD COLUMN IF NOT EXISTS justification TEXT CHECK (justification IS NULL OR char_length(justification) <= 1000);
+ALTER TABLE public.orders ADD COLUMN IF NOT EXISTS needed_by DATE;
+ALTER TABLE public.orders ADD COLUMN IF NOT EXISTS priority public.order_priority NOT NULL DEFAULT 'normal';
 
 -- Eski sürümlerde onay bekleyen adayın tercihi 'team' sütununda tutuluyordu; requested_team'e taşınır.
 UPDATE public.users
@@ -511,7 +520,10 @@ BEGIN
       -- Approved aşamasında yalnızca total_price_cents (gerçek fatura/kargo farkı) güncellenebilir
       IF (OLD.item_name != NEW.item_name) OR
          (OLD.item_url IS DISTINCT FROM NEW.item_url) OR
-         (OLD.quantity != NEW.quantity) THEN
+         (OLD.quantity != NEW.quantity) OR
+         (OLD.justification IS DISTINCT FROM NEW.justification) OR
+         (OLD.needed_by IS DISTINCT FROM NEW.needed_by) OR
+         (OLD.priority IS DISTINCT FROM NEW.priority) THEN
         RAISE EXCEPTION 'Onaylanmış (approved) siparişte yalnızca nihai fatura tutarı (total_price_cents) revize edilebilir.'
           USING ERRCODE = 'integrity_constraint_violation';
       END IF;
@@ -530,14 +542,17 @@ BEGIN
     RETURN NEW;
   END IF;
 
-  -- 2. DURUM DEĞİŞİYORSA: Malzeme adı, link, adet ve talep eden kişi asla değiştirilemez.
+  -- 2. DURUM DEĞİŞİYORSA: Malzeme adı, link, adet, talep bağlamı (gerekçe/tarih/öncelik) ve talep eden kişi asla değiştirilemez.
   -- Ancak total_price_cents, Finans/Kaptan tarafından 'pending -> approved' veya 'approved -> ordered' geçişinde
   -- gerçek fatura/kargo/iskonto tutarını yansıtmak amacıyla güncellenebilir.
   IF (OLD.item_name != NEW.item_name) OR
      (OLD.item_url IS DISTINCT FROM NEW.item_url) OR
      (OLD.quantity != NEW.quantity) OR
+     (OLD.justification IS DISTINCT FROM NEW.justification) OR
+     (OLD.needed_by IS DISTINCT FROM NEW.needed_by) OR
+     (OLD.priority IS DISTINCT FROM NEW.priority) OR
      (OLD.requested_by IS DISTINCT FROM NEW.requested_by) THEN
-    RAISE EXCEPTION 'Durum güncellemesi yapılırken ürün adı, bağlantı veya adet değiştirilemez.'
+    RAISE EXCEPTION 'Durum güncellemesi yapılırken ürün adı, bağlantı, adet, gerekçe, ihtiyaç tarihi veya öncelik değiştirilemez.'
       USING ERRCODE = 'integrity_constraint_violation';
   END IF;
 

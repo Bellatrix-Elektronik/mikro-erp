@@ -5,6 +5,7 @@
 export type UserRole = "engineer" | "finance" | "executive";
 export type TeamType = "electronics" | "mechanics";
 export type OrderStatus = "pending" | "approved" | "ordered" | "delivered" | "rejected";
+export type OrderPriority = "normal" | "high" | "urgent";
 
 export type Database = {
   public: {
@@ -47,6 +48,10 @@ export type Database = {
           rejected_at: string | null;
           approved_by: string | null;
           reject_reason: string | null;
+          justification: string | null;
+          /** YYYY-MM-DD */
+          needed_by: string | null;
+          priority: OrderPriority;
         };
         // requested_by, id, status ve zaman damgaları trg_orders_sanitize_insert tarafından atanır.
         // team: mühendis için trigger atar; Kaptan / Koordinatör için zorunludur.
@@ -57,6 +62,9 @@ export type Database = {
           total_price_cents: number;
           team?: TeamType;
           requested_by?: string;
+          justification?: string | null;
+          needed_by?: string | null;
+          priority?: OrderPriority;
         };
         Update: {
           item_name?: string;
@@ -65,6 +73,9 @@ export type Database = {
           total_price_cents?: number;
           status?: OrderStatus;
           reject_reason?: string | null;
+          justification?: string | null;
+          needed_by?: string | null;
+          priority?: OrderPriority;
         };
         Relationships: [];
       };
@@ -142,6 +153,7 @@ export type Database = {
       user_role: UserRole;
       team_type: TeamType;
       order_status: OrderStatus;
+      order_priority: OrderPriority;
     };
     CompositeTypes: { [_ in never]: never };
   };

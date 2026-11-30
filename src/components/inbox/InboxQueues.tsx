@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Check, ExternalLink, PackageCheck, ShoppingCart, X } from "lucide-react";
 import { approveOrder, markDelivered, markOrdered, rejectOrder, type ActionResult } from "@/app/actions/orderActions";
 import { InvoiceDialog, RejectDialog } from "@/components/orders/OrdersTable";
+import { NeededBy, PriorityBadge } from "@/components/orders/OrderMeta";
 import { Button } from "@/components/ui/button";
 import { FormError } from "@/components/ui/form-field";
 import { formatDate, formatTRY } from "@/lib/money";
@@ -129,6 +130,7 @@ export function InboxQueues({ queues, names, currentUserId, role, now }: Props) 
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center gap-1.5">
                             <span className="truncate font-medium">{o.item_name}</span>
+                            <PriorityBadge priority={o.priority} />
                             {o.item_url && (
                               <a
                                 href={o.item_url}
@@ -144,8 +146,14 @@ export function InboxQueues({ queues, names, currentUserId, role, now }: Props) 
                           <div className="text-xs text-muted-foreground">
                             {TEAM_LABELS[o.team]}, {o.quantity} adet, talep eden {personName(o.requested_by)}
                           </div>
+                          <NeededBy order={o} now={now} />
+                          {o.justification && q.id !== "myRejected" && (
+                            <div className="mt-0.5 line-clamp-2 text-xs text-muted-foreground" title={o.justification}>
+                              {o.justification}
+                            </div>
+                          )}
                           {q.id === "myRejected" && o.reject_reason && (
-                            <div className="mt-0.5 text-xs text-red-300">Gerekçe: {o.reject_reason}</div>
+                            <div className="mt-0.5 text-xs text-red-300">Ret gerekçesi: {o.reject_reason}</div>
                           )}
                         </div>
 

@@ -29,10 +29,11 @@ import { FormError, FormField } from "@/components/ui/form-field";
 import { DataTable, SortableHeader } from "@/components/ui/data-table";
 import { OrderForm } from "@/components/orders/OrderForm";
 import { AiOrderDialog } from "@/components/orders/AiOrderDialog";
+import { NeededBy, PriorityBadge } from "@/components/orders/OrderMeta";
 import { ExcelExportButton } from "@/components/ui/ExcelExportButton";
 import { todayStamp, type ExcelColumn, type ExcelSheetSpec } from "@/lib/excelExport";
 import { formatDate, formatTRY } from "@/lib/money";
-import { ORDER_STATUS_LABELS, TEAM_LABELS, canApproveOrders, canCreateOrder } from "@/lib/roles";
+import { ORDER_PRIORITY_LABELS, ORDER_STATUS_LABELS, TEAM_LABELS, canApproveOrders, canCreateOrder } from "@/lib/roles";
 import type { Order, OrderStatus, UserRole } from "@/lib/supabase/database.types";
 
 interface OrdersTableProps {
@@ -102,8 +103,11 @@ const ORDER_EXPORT_COLUMNS: ExcelColumn[] = [
   { header: "Onaylayan", kind: "text", width: 22 },
   { header: "Onay Tarihi", kind: "date", width: 12 },
   { header: "Durum", kind: "text", width: 14 },
+  { header: "Öncelik", kind: "text", width: 10 },
+  { header: "İhtiyaç Tarihi", kind: "date", width: 12 },
   { header: "Adet", kind: "int", width: 8 },
   { header: "Tutar", kind: "money", width: 16 },
+  { header: "Talep Gerekçesi", kind: "text", width: 36 },
   { header: "Ret Gerekçesi", kind: "text", width: 30 },
   { header: "Bağlantı", kind: "text", width: 40 },
 ];
@@ -160,6 +164,7 @@ export function OrdersTable({ orders, names, currentUserId, role }: OrdersTableP
               <>
                 <div className="flex items-center gap-1.5">
                   <span className="font-medium">{o.item_name}</span>
+                  <PriorityBadge priority={o.priority} />
                   {o.item_url && (
                     <a
                       href={o.item_url}
@@ -172,8 +177,14 @@ export function OrdersTable({ orders, names, currentUserId, role }: OrdersTableP
                     </a>
                   )}
                 </div>
+                <NeededBy order={o} />
+                {o.justification && (
+                  <div className="mt-0.5 line-clamp-2 max-w-md text-xs text-muted-foreground" title={o.justification}>
+                    {o.justification}
+                  </div>
+                )}
                 {o.status === "rejected" && o.reject_reason && (
-                  <div className="mt-0.5 text-xs text-red-300">Gerekçe: {o.reject_reason}</div>
+                  <div className="mt-0.5 text-xs text-red-300">Ret gerekçesi: {o.reject_reason}</div>
                 )}
               </>
             );
@@ -322,8 +333,11 @@ export function OrdersTable({ orders, names, currentUserId, role }: OrdersTableP
           approved ? (names[o.approved_by!] ?? "—") : null,
           approved ? o.finance_approved_at : null,
           ORDER_STATUS_LABELS[o.status],
+          ORDER_PRIORITY_LABELS[o.priority],
+          o.needed_by,
           o.quantity,
           o.total_price_cents,
+          o.justification,
           o.reject_reason,
           o.item_url,
         ];
@@ -491,7 +505,23 @@ export function InvoiceDialog({
           <dd>{order.quantity}</dd>
           <dt className="text-muted-foreground">Mevcut tutar</dt>
           <dd className="tabular-nums">{formatTRY(order.total_price_cents)}</dd>
+          <dt className="text-muted-foreground">Öncelik</dt>
+          <dd>{ORDER_PRIORITY_LABELS[order.priority]}</dd>
+          {order.needed_by && (
+            <>
+              <dt className="text-muted-foreground">İhtiyaç tarihi</dt>
+              <dd>
+                <NeededBy order={order} />
+              </dd>
+            </>
+          )}
         </dl>
+        {order.justification && (
+          <div className="rounded-md bg-muted px-3 py-2 text-sm">
+            <div className="text-xs text-muted-foreground">Talep gerekçesi</div>
+            <p className="whitespace-pre-line">{order.justification}</p>
+          </div>
+        )}
 
         <FormField label="Gerçek fatura tutarı (opsiyonel, TL)" htmlFor="invoice-total">
           <Input

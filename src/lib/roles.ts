@@ -1,4 +1,4 @@
-import type { OrderStatus, TeamType, UserRole } from "./supabase/database.types";
+import type { OrderPriority, OrderStatus, TeamType, UserRole } from "./supabase/database.types";
 
 // KRİTİK TERMİNOLOJİ (CLAUDE.md §2): 'executive' arayüzde her zaman "Kaptan / Koordinatör" olarak gösterilir.
 export const ROLE_LABELS: Record<UserRole, string> = {
@@ -25,6 +25,15 @@ export const ORDER_STATUS_LABELS: Record<OrderStatus, string> = {
   delivered: "Teslim Edildi",
   rejected: "Reddedildi",
 };
+
+export const ORDER_PRIORITY_LABELS: Record<OrderPriority, string> = {
+  normal: "Normal",
+  high: "Yüksek",
+  urgent: "Acil",
+};
+
+/** Kuyruk sıralamasında önce acil, sonra yüksek öncelikli talepler gelir. */
+export const PRIORITY_RANK: Record<OrderPriority, number> = { urgent: 0, high: 1, normal: 2 };
 
 export function canCreateOrder(role: UserRole) {
   return role === "engineer" || role === "executive";

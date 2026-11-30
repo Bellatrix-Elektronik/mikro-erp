@@ -6,8 +6,8 @@
 
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
-import { parseTRYToCents } from "@/lib/money";
-import type { TeamType } from "@/lib/supabase/database.types";
+import { parseTRYToCents, todayIso } from "@/lib/money";
+import type { OrderPriority, TeamType } from "@/lib/supabase/database.types";
 
 export interface OrderFormState {
   error?: string;
@@ -20,7 +20,9 @@ export interface ActionResult {
 }
 
 const TEAMS: readonly TeamType[] = ["electronics", "mechanics"];
+const PRIORITIES: readonly OrderPriority[] = ["normal", "high", "urgent"];
 const URL_RE = /^https?:\/\/[^\s/$.?#].[^\s]*$/i;
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const NO_ROWS_ERROR = "Sipariş bulunamadı veya bu işlem için yetkiniz yok.";
 
 function readString(formData: FormData, key: string): string {
@@ -42,6 +44,9 @@ interface OrderInput {
   item_url: string | null;
   quantity: number;
   total_price_cents: number;
+  justification: string | null;
+  needed_by: string | null;
+  priority: OrderPriority;
 }
 
 function parseOrderForm(formData: FormData): { data?: OrderInput; error?: string } {
@@ -49,6 +54,9 @@ function parseOrderForm(formData: FormData): { data?: OrderInput; error?: string
   const itemUrl = readString(formData, "item_url");
   const quantity = Number(readString(formData, "quantity"));
   const unitCents = parseTRYToCents(readString(formData, "unit_price"));
+  const justification = readString(formData, "justification");
+  const neededBy = readString(formData, "needed_by");
+  const priorityValue = readString(formData, "priority") || "normal";
 
   if (itemName.length < 2 || itemName.length > 255) {
     return { error: "Ürün adı 2-255 karakter arasında olmalıdır." };
@@ -63,13 +71,34 @@ function parseOrderForm(formData: FormData): { data?: OrderInput; error?: string
     return { error: "Geçerli bir birim fiyat giriniz (örnek: 1.250,00)." };
   }
 
+  if (justification.length > 1000) {
+    return { error: "Gerekçe en fazla 1000 karakter olabilir." };
+  }
+  if (neededBy && (!DATE_RE.test(neededBy) || Number.isNaN(Date.parse(neededBy)))) {
+    return { error: "Geçerli bir ihtiyaç tarihi seçiniz." };
+  }
+  if (neededBy && neededBy < todayIso()) {
+    return { error: "İhtiyaç tarihi geçmiş bir gün olamaz." };
+  }
+  if (!PRIORITIES.includes(priorityValue as OrderPriority)) {
+    return { error: "Geçersiz öncelik." };
+  }
+
   const total = unitCents * quantity;
   if (!Number.isSafeInteger(total)) {
     return { error: "Toplam tutar çok büyük." };
   }
 
   return {
-    data: { item_name: itemName, item_url: itemUrl || null, quantity, total_price_cents: total },
+    data: {
+      item_name: itemName,
+      item_url: itemUrl || null,
+      quantity,
+      total_price_cents: total,
+      justification: justification || null,
+      needed_by: neededBy || null,
+      priority: priorityValue as OrderPriority,
+    },
   };
 }
 

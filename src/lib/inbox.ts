@@ -2,12 +2,12 @@
 // Sayfa ve kenar menü sayacı aynı fonksiyonu kullanır; böylece sayaç ile liste hiç ayrışmaz.
 // Satırlar zaten RLS ile süzülmüş gelir (mühendis yalnızca kendi takımını görür).
 
-import { canApproveOrders } from "./roles";
+import { PRIORITY_RANK, canApproveOrders } from "./roles";
 import type { Order, UserRole } from "./supabase/database.types";
 
 export type InboxRow = Pick<
   Order,
-  "id" | "status" | "requested_by" | "created_at" | "finance_approved_at" | "ordered_at" | "rejected_at"
+  "id" | "status" | "requested_by" | "created_at" | "finance_approved_at" | "ordered_at" | "rejected_at" | "priority"
 >;
 
 export type InboxQueueId = "approve" | "purchase" | "receive" | "myPending" | "myRejected";
@@ -26,6 +26,11 @@ export const REJECTED_WINDOW_DAYS = 14;
 const DAY_MS = 86_400_000;
 
 const byOldest = <T extends InboxRow>(since: (o: T) => string) => (a: T, b: T) => since(a).localeCompare(since(b));
+/** İşlem kuyruklarında önce acil/yüksek öncelik, aynı öncelikte en uzun bekleyen. */
+const byPriorityThenOldest =
+  <T extends InboxRow>(since: (o: T) => string) =>
+  (a: T, b: T) =>
+    PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority] || since(a).localeCompare(since(b));
 
 function queue<T extends InboxRow>(
   id: InboxQueueId,
@@ -33,7 +38,8 @@ function queue<T extends InboxRow>(
   since: (o: T) => string,
   orders: T[],
 ): InboxQueue<T> {
-  return { id, actionable, since, orders: [...orders].sort(byOldest(since)) };
+  const order = actionable ? byPriorityThenOldest(since) : byOldest(since);
+  return { id, actionable, since, orders: [...orders].sort(order) };
 }
 
 export function buildInbox<T extends InboxRow>(orders: T[], role: UserRole, userId: string, now: number): InboxQueue<T>[] {
