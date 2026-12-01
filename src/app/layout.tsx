@@ -26,7 +26,8 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="tr" className={cn("font-sans", plex.variable, jost.variable)}>
-      <body>{children}</body>
+      {/* Grammarly gibi eklentiler body'ye öznitelik ekliyor; hydration uyarısını bastırır. */}
+      <body suppressHydrationWarning>{children}</body>
     </html>
   );
 }
