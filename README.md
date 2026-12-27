@@ -57,7 +57,7 @@ Gerekenler: [Node.js](https://nodejs.org) 20.9 veya üzeri, bir [Supabase](https
 **1. Projeyi indir ve paketleri kur**
 
 ```bash
-git clone https://github.com/vergilituna/mikro-erp.git
+git clone https://github.com/Bellatrix-Elektronik/mikro-erp.git
 cd mikro-erp
 npm install
 ```
