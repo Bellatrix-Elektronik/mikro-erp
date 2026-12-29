@@ -14,7 +14,7 @@ function diffLabel(value: number, reference: number): { text: string; tone: stri
   const pct = ((value - reference) / reference) * 100;
   if (Math.abs(pct) < 0.05) return { text: "referansla aynı", tone: "text-muted-foreground" };
   const text = `${pct > 0 ? "+" : "−"}%${Math.abs(pct).toLocaleString("tr-TR", { maximumFractionDigits: 1 })}`;
-  return { text, tone: pct > 0 ? "text-red-300" : "text-emerald-300" };
+  return { text, tone: pct > 0 ? "text-bad" : "text-ok" };
 }
 
 /**
@@ -40,12 +40,12 @@ export function PartHistoryDialog({ part, onClose }: { part: Part; onClose: () =
   const lastDiff = lastPurchase ? diffLabel(lastPurchase.unit_price_cents, part.unit_price_cents) : null;
 
   return (
-    <Modal title="Fiyat Geçmişi" onClose={onClose}>
+    <Modal title="Fiyat geçmişi" onClose={onClose}>
       <div className="space-y-4 text-sm">
         <dl className="grid grid-cols-2 gap-y-1">
           <dt className="text-muted-foreground">Parça</dt>
           <dd className="font-medium">
-            {part.code} — {part.name}
+            {part.code}, {part.name}
           </dd>
           <dt className="text-muted-foreground">Katalog fiyatı</dt>
           <dd className="tabular-nums">{formatTRY(part.unit_price_cents)}</dd>
@@ -67,7 +67,7 @@ export function PartHistoryDialog({ part, onClose }: { part: Part; onClose: () =
             <section>
               <h3 className="mb-1.5 font-medium">Gerçekleşen alımlar</h3>
               {purchases.length === 0 ? (
-                <p className="text-muted-foreground">Bu parçayla katalogdan açılıp onaylanan sipariş yok.</p>
+                <p className="text-muted-foreground">Bu parça için finansa iletilmiş sipariş yok.</p>
               ) : (
                 <table className="w-full">
                   <thead className="text-xs text-muted-foreground">

@@ -1,0 +1,53 @@
+name: Kontrol
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: kontrol-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  uygulama:
+    name: Tip, test ve derleme
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+        env:
+          # Derleme veritabanına bağlanmaz; gerçek anahtar gerekmez.
+          NEXT_PUBLIC_SUPABASE_URL: https://ornek.supabase.co
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ornek
+      - run: npm run typecheck
+
+  veritabani:
+    name: schema.sql kurulumu
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: test
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql://postgres:test@localhost:5432/postgres
+    steps:
+      - uses: actions/checkout@v4
+      - name: Boş veritabanına kur, sonra yeniden çalıştır
+        run: |
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -q -1 -f schema.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -q -1 -f schema.sql

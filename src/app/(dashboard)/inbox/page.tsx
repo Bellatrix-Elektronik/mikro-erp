@@ -1,70 +1,102 @@
 import Link from "next/link";
-import { UserPlus } from "lucide-react";
+import { InboxQueues } from "@/components/inbox/InboxQueues";
+import { InboxReminders, type LoanReminder, type SponsorReminder } from "@/components/inbox/InboxReminders";
+import { Button } from "@/components/ui/button";
+import { EmptyState, Notice, PageHeader, Panel } from "@/components/ui/page";
 import { requireApprovedProfile } from "@/lib/auth";
+import { getFinanceMembers, getOrders, getPeopleNames } from "@/lib/data";
+import { dueLoans } from "@/lib/equipment";
+import { buildInbox, inboxActionCount } from "@/lib/inbox";
+import { todayIso } from "@/lib/money";
+import { toViewer } from "@/lib/orderPermissions";
+import { canCreateOrder, canManageMembers, canManageSponsors } from "@/lib/roles";
+import { dueSteps } from "@/lib/sponsors";
 import { createClient } from "@/lib/supabase/server";
-import { loadRequesterNames } from "@/lib/requesterNames";
-import { buildInbox } from "@/lib/inbox";
-import { canManageMembers } from "@/lib/roles";
-import { InboxQueues, type InboxQueueData } from "@/components/inbox/InboxQueues";
+import type { UserProfile } from "@/lib/supabase/database.types";
+
+async function countApplicants(profile: UserProfile): Promise<number> {
+  if (!canManageMembers(profile.role)) return 0;
+  const supabase = await createClient();
+  const { count } = await supabase.from("users").select("id", { count: "exact", head: true }).eq("is_approved", false).is("deactivated_at", null);
+  return count ?? 0;
+}
+
+async function getDueLoans(profile: UserProfile, today: string): Promise<LoanReminder[]> {
+  const supabase = await createClient();
+  const [loans, items] = await Promise.all([
+    supabase.from("equipment_loans").select("*").eq("borrower_id", profile.id).is("returned_at", null).lte("due_on", today),
+    supabase.from("equipment").select("id, name"),
+  ]);
+  const error = loans.error ?? items.error;
+  if (error) throw new Error(`Ödünç ekipman yüklenemedi: ${error.message}`);
+  const names = new Map(items.data!.map((e) => [e.id, e.name]));
+  return dueLoans(loans.data!, profile.id, today).map((l) => ({ id: l.id, name: names.get(l.equipment_id) ?? "—", due_on: l.due_on }));
+}
+
+async function getDueSponsorSteps(profile: UserProfile, today: string): Promise<SponsorReminder[]> {
+  if (!canManageSponsors(profile.role)) return [];
+  const supabase = await createClient();
+  const { data, error } = await supabase.from("sponsors").select("*").eq("owner_id", profile.id).lte("next_on", today);
+  if (error) throw new Error(`Sponsor adımları yüklenemedi: ${error.message}`);
+  return dueSteps(data, profile.id, today);
+}
 
 export default async function InboxPage() {
-  const profile = await requireApprovedProfile();
-  const supabase = await createClient();
-  const isCaptain = canManageMembers(profile.role);
-
-  // RLS: Kaptan / Finans tüm siparişleri, mühendis yalnızca kendi takımını görür.
-  const [ordersRes, names, applicantsRes] = await Promise.all([
-    supabase.from("orders").select("*"),
-    loadRequesterNames(supabase),
-    isCaptain
-      ? supabase.from("users").select("id", { count: "exact", head: true }).eq("is_approved", false)
-      : Promise.resolve({ count: 0, error: null }),
+  const profilePromise = requireApprovedProfile();
+  const today = todayIso();
+  const [profile, orders, names, financeMembers, applicants, loans, sponsorSteps] = await Promise.all([
+    profilePromise,
+    getOrders(),
+    getPeopleNames(),
+    profilePromise.then((p) => (p.role === "finance_captain" ? getFinanceMembers() : [])),
+    profilePromise.then(countApplicants),
+    profilePromise.then((p) => getDueLoans(p, today)),
+    profilePromise.then((p) => getDueSponsorSteps(p, today)),
   ]);
 
-  if (ordersRes.error) {
-    return (
-      <p role="alert" className="rounded-md border border-red-400/35 bg-red-400/10 px-3 py-2 text-sm text-red-300">
-        Bekleyen işler yüklenemedi: {ordersRes.error.message}
-      </p>
-    );
-  }
-
+  const viewer = toViewer(profile);
   const now = Date.now();
-  const queues: InboxQueueData[] = buildInbox(ordersRes.data, profile.role, profile.id, now).map((q) => ({
-    id: q.id,
-    actionable: q.actionable,
-    orders: q.orders.map((o) => ({ ...o, since: q.since(o) })),
-  }));
-
-  const applicants = applicantsRes.count ?? 0;
-  const actionCount = queues.filter((q) => q.actionable).reduce((n, q) => n + q.orders.length, 0) + applicants;
-  const firstName = (profile.full_name || "").split(" ")[0];
+  const queues = buildInbox(orders, viewer, now);
+  const count = inboxActionCount(orders, viewer, now);
 
   return (
-    <section className="max-w-4xl space-y-5">
-      <div>
-        <h1>Beni Bekleyenler</h1>
-        <p className="text-sm text-muted-foreground">
-          {actionCount === 0
-            ? `${firstName ? `${firstName}, s` : "S"}izden işlem bekleyen bir şey yok.`
-            : `${actionCount} iş sizden işlem bekliyor. En uzun bekleyen en üstte.`}
-        </p>
-      </div>
+    <div className="max-w-4xl">
+      <PageHeader
+        title="Beni bekleyenler"
+        description={count > 0 ? `${count} sipariş sizden işlem bekliyor.` : undefined}
+      />
 
       {applicants > 0 && (
-        <Link
-          href="/members"
-          className="flex items-center justify-between gap-4 rounded-lg border border-signal/40 bg-signal/10 px-4 py-3 text-sm transition-colors hover:bg-signal/15"
-        >
-          <span className="flex items-center gap-2">
-            <UserPlus className="h-4 w-4 text-signal" strokeWidth={1.75} />
-            {applicants} üyelik başvurusu onayınızı bekliyor.
-          </span>
-          <span className="text-foreground underline underline-offset-2">Üye Onayları</span>
-        </Link>
+        <div className="mb-4">
+          <Notice tone="info">
+            {applicants} üyelik başvurusu onayınızı bekliyor.{" "}
+            <Link href="/members" className="font-medium underline">
+              Üyeler sayfasına git
+            </Link>
+          </Notice>
+        </div>
       )}
 
-      <InboxQueues queues={queues} names={names} currentUserId={profile.id} role={profile.role} now={now} />
-    </section>
+      {count === 0 && applicants === 0 && loans.length === 0 && sponsorSteps.length === 0 && (
+        <div className="mb-4">
+          <Panel flush>
+            <EmptyState
+              title="Sizden işlem bekleyen bir şey yok"
+              action={
+                canCreateOrder(viewer.role, viewer.team) ? (
+                  <Button asChild variant="outline">
+                    <Link href="/orders/new">Yeni talep</Link>
+                  </Button>
+                ) : undefined
+              }
+            />
+          </Panel>
+        </div>
+      )}
+
+      <InboxReminders loans={loans} sponsors={sponsorSteps} today={today} />
+
+      <InboxQueues queues={queues} names={names} viewer={viewer} financeMembers={financeMembers} now={now} />
+    </div>
   );
 }

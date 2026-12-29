@@ -14,7 +14,7 @@ export function neededByState(
   status: OrderStatus,
   now?: number,
 ): { daysLeft: number; tone: NeededByTone; suffix: string } {
-  const open = status === "pending" || status === "approved" || status === "ordered";
+  const open = status !== "delivered" && status !== "rejected" && status !== "cancelled";
   const daysLeft = Math.round((Date.parse(neededBy) - Date.parse(todayIso(now))) / DAY_MS);
   const tone: NeededByTone = !open
     ? "closed"

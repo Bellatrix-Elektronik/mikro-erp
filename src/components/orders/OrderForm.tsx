@@ -1,151 +1,185 @@
 "use client";
 
-import { useActionState, useEffect, useId, useState } from "react";
-import { createOrder, updatePendingOrder, type OrderFormState } from "@/app/actions/orderActions";
-import { centsToInput, formatTRY, parseTRYToCents, todayIso } from "@/lib/money";
-import { ORDER_PRIORITY_LABELS, TEAM_LABELS } from "@/lib/roles";
-import type { Order, OrderPriority, TeamType } from "@/lib/supabase/database.types";
+import { useState, useTransition } from "react";
+import dynamic from "next/dynamic";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { ListPlus } from "lucide-react";
+import { saveOrder } from "@/app/actions/orderActions";
+import { OrderItemsEditor, newRow, type EditorRow } from "@/components/orders/OrderItemsEditor";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { FormError, FormField } from "@/components/ui/form-field";
+import { Input } from "@/components/ui/input";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { Notice, Panel } from "@/components/ui/page";
+import { Textarea } from "@/components/ui/textarea";
+import { todayIso } from "@/lib/money";
+import type { ParsedItem } from "@/lib/orderListParser";
+import { MAX_ITEMS, autoTitle, checkItemDraft, isBlankItem, validateHeader, type ItemDraft } from "@/lib/orderValidation";
+import { ORDER_PRIORITY_LABELS } from "@/lib/roles";
+import type { StockEntry } from "@/lib/stock";
+import type { OrderPriority, TeamType } from "@/lib/supabase/database.types";
 
-interface OrderFormProps {
-  /** Düzenleme modunda beklemedeki sipariş; yoksa yeni talep oluşturulur. */
-  order?: Order;
-  /** Kaptan / Koordinatör sipariş açarken departman seçer (İş Kuralı 1). */
-  chooseTeam: boolean;
-  /** Yeni talepte forma önceden doldurulacak değerler (örn. metinden çıkarılan taslak). */
-  initial?: { item_name: string; item_url: string | null; quantity: number; unit_price_cents: number | null; team?: TeamType | null };
-  onDone: () => void;
+const ListImport = dynamic(() => import("@/components/orders/ListImport").then((m) => m.ListImport));
+
+export interface OrderFormHeader {
+  title: string;
+  justification: string;
+  needed_by: string;
+  priority: OrderPriority;
 }
 
-export function OrderForm({ order, chooseTeam, initial, onDone }: OrderFormProps) {
-  const id = useId();
-  const action = order ? updatePendingOrder.bind(null, order.id) : createOrder;
-  const [state, formAction, pending] = useActionState<OrderFormState, FormData>(action, {});
+export function OrderForm({
+  orderId = null,
+  initialHeader,
+  initialItems,
+  submitLabel,
+  cancelHref,
+  stock = [],
+  team = null,
+}: {
+  orderId?: string | null;
+  initialHeader?: OrderFormHeader;
+  initialItems?: ItemDraft[];
+  submitLabel: string;
+  cancelHref: string;
+  /** Stok uyarısı ve BOM'dan düşme için eldeki kalemler */
+  stock?: StockEntry[];
+  team?: TeamType | null;
+}) {
+  const router = useRouter();
+  const [header, setHeader] = useState<OrderFormHeader>(
+    initialHeader ?? { title: "", justification: "", needed_by: "", priority: "normal" },
+  );
+  // Sunucu ve tarayıcıda aynı anahtarlar üretilsin diye ilk satırların anahtarı sıra numarasıdır.
+  const [rows, setRows] = useState<EditorRow[]>(() =>
+    (initialItems?.length ? initialItems : [undefined]).map((item, i) => ({ ...newRow(item, false), key: `initial-${i}` })),
+  );
+  const [submitted, setSubmitted] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [importing, setImporting] = useState(false);
+  const [pending, startTransition] = useTransition();
 
-  const [quantity, setQuantity] = useState(String(order?.quantity ?? initial?.quantity ?? 1));
-  const [unitPrice, setUnitPrice] = useState(() => {
-    if (order) return centsToInput(Math.round(order.total_price_cents / order.quantity));
-    return initial?.unit_price_cents ? centsToInput(initial.unit_price_cents) : "";
-  });
+  const set = (patch: Partial<OrderFormHeader>) => setHeader((h) => ({ ...h, ...patch }));
+  const filled = rows.filter((r) => !isBlankItem(r));
 
-  useEffect(() => {
-    if (state.ok) onDone();
-  }, [state.ok, onDone]);
+  function addItems(items: ParsedItem[], dropped: number, info?: string) {
+    const room = MAX_ITEMS - filled.length;
+    const added = items.slice(0, room).map((item) => newRow(item, true));
+    if (added.length > 0) setRows([...filled, ...added]);
+    const skipped = dropped + items.length - added.length;
+    setNotice(
+      (added.length > 0 ? `${added.length} kalem eklendi. Kaydetmeden önce kontrol edin.` : "Yeni kalem eklenmedi.") +
+        (info ? ` ${info}` : "") +
+        (skipped > 0 ? ` ${skipped} satır alınmadı: bir siparişte en fazla ${MAX_ITEMS} kalem olabilir.` : ""),
+    );
+    setImporting(false);
+  }
 
-  const unitCents = parseTRYToCents(unitPrice);
-  const qty = Number(quantity);
-  const total = unitCents !== null && Number.isInteger(qty) && qty > 0 ? unitCents * qty : null;
+  function submit() {
+    setSubmitted(true);
+    setError(null);
+    if (filled.length === 0) return setError("Siparişe en az bir kalem ekleyin.");
+    const bad = rows.flatMap((r, i) => (!isBlankItem(r) && Object.keys(checkItemDraft(r).errors).length ? [i + 1] : []));
+    if (bad.length > 0) return setError(`Şu satırları düzeltin: ${bad.join(", ")}.`);
+    const checked = validateHeader(header, { isNew: orderId === null });
+    if (!checked.header) return setError(checked.error ?? "Sipariş bilgilerini kontrol edin.");
+
+    startTransition(async () => {
+      const result = await saveOrder(
+        orderId,
+        checked.header!,
+        filled.map((r) => checkItemDraft(r).item),
+      );
+      if (result.ok && result.id) router.push(`/orders/${result.id}`);
+      else setError(result.error ?? "Talep kaydedilemedi.");
+    });
+  }
 
   return (
-    <form action={formAction} className="space-y-3">
-      {chooseTeam && !order && (
-        <FormField label="Departman" htmlFor={`${id}-team`}>
-          <NativeSelect id={`${id}-team`} name="team" required defaultValue={initial?.team ?? ""} className="w-full">
-            <NativeSelectOption value="" disabled>
-              Seçiniz
-            </NativeSelectOption>
-            {(Object.keys(TEAM_LABELS) as TeamType[]).map((t) => (
-              <NativeSelectOption key={t} value={t}>
-                {TEAM_LABELS[t]}
-              </NativeSelectOption>
-            ))}
-          </NativeSelect>
-        </FormField>
-      )}
+    <form
+      noValidate
+      className="space-y-4"
+      onSubmit={(e) => {
+        e.preventDefault();
+        submit();
+      }}
+    >
+      {notice && <Notice tone="info">{notice}</Notice>}
 
-      <FormField label="Ürün adı" htmlFor={`${id}-name`}>
-        <Input
-          id={`${id}-name`}
-          name="item_name"
-          required
-          minLength={2}
-          maxLength={255}
-          defaultValue={order?.item_name ?? initial?.item_name}
-        />
-      </FormField>
+      <Panel
+        title="Kalemler"
+        description="Yıldızlı alanlar zorunlu. Enter alt satıra geçer."
+        flush
+        actions={
+          <Button type="button" variant="outline" size="sm" onClick={() => setImporting(true)}>
+            <ListPlus strokeWidth={1.75} /> Hazır liste ekle
+          </Button>
+        }
+      >
+        <OrderItemsEditor rows={rows} onChange={setRows} submitted={submitted} stock={stock} />
+      </Panel>
 
-      <FormField label="Ürün bağlantısı (opsiyonel)" htmlFor={`${id}-url`}>
-        <Input
-          id={`${id}-url`}
-          name="item_url"
-          type="url"
-          placeholder="https://"
-          defaultValue={order?.item_url ?? initial?.item_url ?? ""}
-        />
-      </FormField>
+      <Panel title="Talep bilgileri" description="Hepsi isteğe bağlı.">
+        <div className="grid gap-3 sm:grid-cols-2">
+          <FormField label="Sipariş başlığı" htmlFor="order-title" className="sm:col-span-2">
+            <Input
+              id="order-title"
+              maxLength={255}
+              value={header.title}
+              onChange={(e) => set({ title: e.target.value })}
+              placeholder={autoTitle(filled.map((r) => r.name)) || "Boş bırakılırsa ilk ürün adından oluşturulur"}
+            />
+          </FormField>
+          <FormField label="Gerekçe" htmlFor="order-why" className="sm:col-span-2">
+            <Textarea
+              id="order-why"
+              rows={2}
+              maxLength={1000}
+              value={header.justification}
+              onChange={(e) => set({ justification: e.target.value })}
+              placeholder="Hangi alt sistem için, neden gerekli?"
+            />
+          </FormField>
+          <FormField label="İhtiyaç tarihi" htmlFor="order-needed">
+            <Input
+              id="order-needed"
+              type="date"
+              min={orderId === null ? todayIso() : undefined}
+              value={header.needed_by}
+              onChange={(e) => set({ needed_by: e.target.value })}
+            />
+          </FormField>
+          <FormField label="Öncelik" htmlFor="order-priority">
+            <NativeSelect
+              id="order-priority"
+              className="w-full"
+              value={header.priority}
+              onChange={(e) => set({ priority: e.target.value as OrderPriority })}
+            >
+              {(Object.keys(ORDER_PRIORITY_LABELS) as OrderPriority[]).map((p) => (
+                <NativeSelectOption key={p} value={p}>
+                  {ORDER_PRIORITY_LABELS[p]}
+                </NativeSelectOption>
+              ))}
+            </NativeSelect>
+          </FormField>
+        </div>
+      </Panel>
 
-      <div className="grid grid-cols-2 gap-3">
-        <FormField label="Adet" htmlFor={`${id}-qty`}>
-          <Input
-            id={`${id}-qty`}
-            name="quantity"
-            type="number"
-            min={1}
-            max={100000}
-            step={1}
-            required
-            value={quantity}
-            onChange={(e) => setQuantity(e.target.value)}
-          />
-        </FormField>
-        <FormField label="Birim fiyat (TL)" htmlFor={`${id}-price`}>
-          <Input
-            id={`${id}-price`}
-            name="unit_price"
-            inputMode="decimal"
-            placeholder="1.250,00"
-            required
-            value={unitPrice}
-            onChange={(e) => setUnitPrice(e.target.value)}
-          />
-        </FormField>
-      </div>
+      <FormError message={error ?? undefined} />
 
-      <div className="flex items-center justify-between rounded-md bg-muted px-3 py-2 text-sm">
-        <span className="text-muted-foreground">Tahmini toplam</span>
-        <span className="font-medium tabular-nums">{total !== null ? formatTRY(total) : "—"}</span>
-      </div>
-
-      <div className="grid grid-cols-2 gap-3">
-        <FormField label="Öncelik" htmlFor={`${id}-priority`}>
-          <NativeSelect id={`${id}-priority`} name="priority" defaultValue={order?.priority ?? "normal"} className="w-full">
-            {(Object.keys(ORDER_PRIORITY_LABELS) as OrderPriority[]).map((p) => (
-              <NativeSelectOption key={p} value={p}>
-                {ORDER_PRIORITY_LABELS[p]}
-              </NativeSelectOption>
-            ))}
-          </NativeSelect>
-        </FormField>
-        <FormField label="İhtiyaç tarihi (opsiyonel)" htmlFor={`${id}-needed`}>
-          <Input id={`${id}-needed`} name="needed_by" type="date" min={todayIso()} defaultValue={order?.needed_by ?? ""} />
-        </FormField>
-      </div>
-
-      <FormField label="Gerekçe (opsiyonel)" htmlFor={`${id}-why`}>
-        <Textarea
-          id={`${id}-why`}
-          name="justification"
-          rows={2}
-          maxLength={1000}
-          placeholder="Hangi alt sistem için, neden gerekli?"
-          defaultValue={order?.justification ?? ""}
-        />
-      </FormField>
-
-      <FormError message={state.error} />
-
-      <div className="flex justify-end gap-2 pt-1">
-        <Button type="button" variant="outline" onClick={onDone}>
-          Vazgeç
+      <div className="flex justify-end gap-2">
+        <Button asChild variant="outline">
+          <Link href={cancelHref}>Vazgeç</Link>
         </Button>
         <Button type="submit" disabled={pending}>
-          {pending ? "Kaydediliyor…" : order ? "Değişiklikleri Kaydet" : "Talebi Oluştur"}
+          {pending ? "Kaydediliyor…" : submitLabel}
         </Button>
       </div>
+
+      {importing && <ListImport stock={stock} team={team} onAdd={addItems} onClose={() => setImporting(false)} />}
     </form>
   );
 }

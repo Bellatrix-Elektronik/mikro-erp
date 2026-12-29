@@ -52,3 +52,9 @@ docker-compose.yml
 
 # Yazdirilabilir sunum
 sunum_print.html
+
+# npm run test:ai ciktisi
+ai-check-result.json
+
+# Sohbetler arasi devir notu
+DEVIR.md

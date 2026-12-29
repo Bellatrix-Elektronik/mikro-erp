@@ -1,42 +1,44 @@
 "use client";
 
-import { useCallback, useMemo, useState, useTransition } from "react";
+import { useCallback, useMemo, useState } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { ExternalLink, History, Pencil, Plus, Search, ShoppingCart } from "lucide-react";
 import {
   createColumnHelper,
   getCoreRowModel,
   getFilteredRowModel,
+  getPaginationRowModel,
   getSortedRowModel,
   useReactTable,
   type ColumnFiltersState,
   type FilterFn,
   type SortingState,
 } from "@tanstack/react-table";
-import { orderFromPart } from "@/app/actions/catalogActions";
 import { Modal } from "@/components/ui/Modal";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
-import { FormError, FormField } from "@/components/ui/form-field";
 import { DataTable, SortableHeader } from "@/components/ui/data-table";
-import { PartForm } from "@/components/catalog/PartForm";
-import { PartHistoryDialog } from "@/components/catalog/PartHistoryDialog";
+import { EmptyState, PageHeader } from "@/components/ui/page";
 import { formatTRY } from "@/lib/money";
 import { TEAM_LABELS, canCreateOrder, canManageCatalog } from "@/lib/roles";
 import type { Part, TeamType, UserRole } from "@/lib/supabase/database.types";
 
+const PartForm = dynamic(() => import("@/components/catalog/PartForm").then((m) => m.PartForm));
+const PartHistoryDialog = dynamic(() => import("@/components/catalog/PartHistoryDialog").then((m) => m.PartHistoryDialog));
+
 interface CatalogTableProps {
   parts: Part[];
   role: UserRole;
+  team: TeamType | null;
 }
 
 type DeptFilter = "all" | TeamType;
 type Dialog =
   | { kind: "create" }
   | { kind: "edit"; part: Part }
-  | { kind: "order"; part: Part }
   | { kind: "history"; part: Part };
 
 /** Kod, ad, kategori ve tedarikçide Türkçe büyük/küçük harf kuralıyla arar (İ/ı doğru eşleşir). */
@@ -51,23 +53,18 @@ const DEFAULT_SORT: SortingState = [{ id: "code", desc: false }];
 const getRowId = (p: Part) => p.id;
 const helper = createColumnHelper<Part>();
 
-export function CatalogTable({ parts, role }: CatalogTableProps) {
+export function CatalogTable({ parts, role, team }: CatalogTableProps) {
   const [dialog, setDialog] = useState<Dialog | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
   const [sorting, setSorting] = useState<SortingState>(DEFAULT_SORT);
   const [columnFilters, setColumnFilters] = useState<ColumnFiltersState>([]);
   const [globalFilter, setGlobalFilter] = useState("");
 
   const isManager = canManageCatalog(role);
-  const isOrderer = canCreateOrder(role);
-  // Mühendis RLS gereği zaten yalnızca kendi departmanını görür; filtre yalnızca tüm kütüphaneyi görenlere gösterilir.
+  const isOrderer = canCreateOrder(role, team);
+  // Üye yalnızca kendi ekibinin parçalarını görür; ekip filtresi hepsini görenlere gösterilir.
   const showDeptFilter = isManager;
 
   const close = useCallback(() => setDialog(null), []);
-  const startOrder = useCallback((part: Part) => {
-    setNotice(null);
-    setDialog({ kind: "order", part });
-  }, []);
 
   const columns = useMemo(
     () => [
@@ -109,7 +106,7 @@ export function CatalogTable({ parts, role }: CatalogTableProps) {
         sortingFn: "text",
       }),
       helper.accessor("department", {
-        header: ({ column }) => <SortableHeader column={column}>Departman</SortableHeader>,
+        header: ({ column }) => <SortableHeader column={column}>Ekip</SortableHeader>,
         cell: ({ getValue }) => <span className="text-muted-foreground">{TEAM_LABELS[getValue()]}</span>,
         sortingFn: "text",
         filterFn: "equals",
@@ -138,11 +135,13 @@ export function CatalogTable({ parts, role }: CatalogTableProps) {
         cell: ({ row }) => (
           <div className="flex justify-end gap-1">
             <Button variant="outline" size="xs" onClick={() => setDialog({ kind: "history", part: row.original })}>
-              <History strokeWidth={1.75} /> Fiyat Geçmişi
+              <History strokeWidth={1.75} /> Fiyat geçmişi
             </Button>
-            {isOrderer && (
-              <Button variant="outline" size="xs" onClick={() => startOrder(row.original)}>
-                <ShoppingCart strokeWidth={1.75} /> Sipariş Aç
+            {isOrderer && row.original.department === team && (
+              <Button asChild variant="outline" size="xs">
+                <Link href={`/orders/new?part=${row.original.id}`}>
+                  <ShoppingCart strokeWidth={1.75} /> Talep aç
+                </Link>
               </Button>
             )}
             {isManager && (
@@ -154,7 +153,7 @@ export function CatalogTable({ parts, role }: CatalogTableProps) {
         ),
       }),
     ],
-    [isOrderer, isManager, startOrder],
+    [isOrderer, isManager, team],
   );
 
   const table = useReactTable({
@@ -169,32 +168,34 @@ export function CatalogTable({ parts, role }: CatalogTableProps) {
     getCoreRowModel: getCoreRowModel(),
     getSortedRowModel: getSortedRowModel(),
     getFilteredRowModel: getFilteredRowModel(),
+    getPaginationRowModel: getPaginationRowModel(),
+    initialState: { pagination: { pageSize: 25 } },
   });
 
   const dept = (columnFilters.find((f) => f.id === "department")?.value as TeamType | undefined) ?? "all";
   const setDept = (d: DeptFilter) => setColumnFilters(d === "all" ? [] : [{ id: "department", value: d }]);
 
   const emptyMessage =
-    parts.length === 0
-      ? isManager
-        ? "Kütüphane boş. Sağ üstteki \"Yeni Parça\" ile ilk standart parçayı tanımlayabilirsiniz."
-        : "Departmanınızın kütüphanesinde henüz parça yok."
-      : "Aramanızla eşleşen parça yok.";
+    parts.length === 0 ? (
+      <EmptyState title="Katalog boş" description={isManager ? "Sık alınan parçaları \"Yeni parça\" ile ekleyin." : "Ekibiniz için henüz parça eklenmemiş."} />
+    ) : (
+      "Aramanızla eşleşen parça yok."
+    );
 
   return (
     <section className="space-y-4">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-lg font-semibold">Parça Kataloğu</h1>
-          <p className="text-sm text-muted-foreground">{parts.length} onaylı standart parça</p>
-        </div>
-        {isManager && (
-          <Button onClick={() => setDialog({ kind: "create" })}>
-            <Plus strokeWidth={1.75} />
-            Yeni Parça
-          </Button>
-        )}
-      </div>
+      <PageHeader
+        title="Parça kataloğu"
+        description={`${parts.length} onaylı parça. Katalogdan açılan talepte kod, bağlantı ve fiyat hazır gelir.`}
+        actions={
+          isManager && (
+            <Button onClick={() => setDialog({ kind: "create" })}>
+              <Plus strokeWidth={1.75} />
+              Yeni parça
+            </Button>
+          )
+        }
+      />
 
       <div className="flex flex-wrap items-center gap-2">
         <div className="relative w-full max-w-xs">
@@ -210,8 +211,8 @@ export function CatalogTable({ parts, role }: CatalogTableProps) {
           />
         </div>
         {showDeptFilter && (
-          <NativeSelect name="dept" value={dept} onChange={(e) => setDept(e.target.value as DeptFilter)} aria-label="Departman">
-            <NativeSelectOption value="all">Tüm departmanlar</NativeSelectOption>
+          <NativeSelect name="dept" value={dept} onChange={(e) => setDept(e.target.value as DeptFilter)} aria-label="Ekip">
+            <NativeSelectOption value="all">Tüm ekipler</NativeSelectOption>
             {(Object.keys(TEAM_LABELS) as TeamType[]).map((t) => (
               <NativeSelectOption key={t} value={t}>
                 {TEAM_LABELS[t]}
@@ -221,116 +222,23 @@ export function CatalogTable({ parts, role }: CatalogTableProps) {
         )}
       </div>
 
-      {notice && (
-        <p role="status" className="rounded-md border border-emerald-400/35 bg-emerald-400/10 px-3 py-2 text-sm text-emerald-300">
-          {notice}{" "}
-          <Link href="/orders" className="font-medium underline">
-            Siparişlere git
-          </Link>
-        </p>
-      )}
 
       <DataTable table={table} emptyMessage={emptyMessage} />
 
       {dialog?.kind === "create" && (
-        <Modal title="Yeni Standart Parça" onClose={close}>
+        <Modal title="Yeni parça" onClose={close}>
           <PartForm onDone={close} />
         </Modal>
       )}
 
       {dialog?.kind === "edit" && (
-        <Modal title="Parçayı Düzenle" onClose={close}>
+        <Modal title="Parçayı düzenle" onClose={close}>
           <PartForm part={dialog.part} onDone={close} />
         </Modal>
       )}
 
       {dialog?.kind === "history" && <PartHistoryDialog part={dialog.part} onClose={close} />}
 
-      {dialog?.kind === "order" && (
-        <OrderFromPartDialog
-          part={dialog.part}
-          onClose={close}
-          onCreated={(qty) => {
-            setDialog(null);
-            setNotice(`${dialog.part.name} için ${qty} adetlik sipariş talebi oluşturuldu.`);
-          }}
-        />
-      )}
     </section>
-  );
-}
-
-function OrderFromPartDialog({
-  part,
-  onClose,
-  onCreated,
-}: {
-  part: Part;
-  onClose: () => void;
-  onCreated: (quantity: number) => void;
-}) {
-  const [quantity, setQuantity] = useState("1");
-  const [error, setError] = useState<string | null>(null);
-  const [pending, startTransition] = useTransition();
-
-  const qty = Number(quantity);
-  const validQty = Number.isInteger(qty) && qty > 0;
-
-  return (
-    <Modal title="Katalogdan Sipariş Talebi" onClose={onClose}>
-      <form
-        className="space-y-3"
-        onSubmit={(e) => {
-          e.preventDefault();
-          setError(null);
-          startTransition(async () => {
-            const result = await orderFromPart(part.id, qty);
-            if (result.ok) onCreated(qty);
-            else setError(result.error ?? "Talep oluşturulamadı.");
-          });
-        }}
-      >
-        <dl className="grid grid-cols-2 gap-y-1 text-sm">
-          <dt className="text-muted-foreground">Parça</dt>
-          <dd className="font-medium">
-            {part.code} — {part.name}
-          </dd>
-          <dt className="text-muted-foreground">Departman</dt>
-          <dd>{TEAM_LABELS[part.department]}</dd>
-          <dt className="text-muted-foreground">Birim fiyat</dt>
-          <dd className="tabular-nums">{formatTRY(part.unit_price_cents)}</dd>
-        </dl>
-
-        <FormField label="Adet" htmlFor="part-order-qty">
-          <Input
-            id="part-order-qty"
-            type="number"
-            min={1}
-            max={100000}
-            step={1}
-            required
-            autoFocus
-            value={quantity}
-            onChange={(e) => setQuantity(e.target.value)}
-          />
-        </FormField>
-
-        <div className="flex items-center justify-between rounded-md bg-muted px-3 py-2 text-sm">
-          <span className="text-muted-foreground">Tahmini toplam</span>
-          <span className="font-medium tabular-nums">{validQty ? formatTRY(part.unit_price_cents * qty) : "—"}</span>
-        </div>
-
-        <FormError message={error ?? undefined} />
-
-        <div className="flex justify-end gap-2 pt-1">
-          <Button type="button" variant="outline" onClick={onClose}>
-            Vazgeç
-          </Button>
-          <Button type="submit" disabled={pending || !validQty}>
-            {pending ? "Oluşturuluyor…" : "Talebi Oluştur"}
-          </Button>
-        </div>
-      </form>
-    </Modal>
   );
 }

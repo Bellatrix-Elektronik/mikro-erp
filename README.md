@@ -1,115 +1,78 @@
-ITÜ Bellatrix takım içi web arayüzü altyapısı.
+# Bellatrix Panel
 
-# Mikro-ERP
+İTÜ Bellatrix takımının satın alım, belge ve bütçe paneli. Üye talep açar, ekibinin kaptanı onaylayıp finansa iletir, finans satın alır, fatura ve dekontu yükler. Her adım kişi ve zamanıyla kayıt altındadır.
 
-Mikro-ERP, takımın malzeme siparişlerini, parça kataloğunu ve sezon bütçesini tek yerden yönettiği web uygulamasıdır. Bir parçaya ihtiyaç duyan üye talebini buradan açar; talep onaylanır, satın alınır ve teslim alınır. Kimin neyi, ne zaman ve kaç liraya istediği kayıt altında kalır.
+## Sayfalar
 
-## Neler yapılabiliyor?
+| Sayfa | Ne işe yarar? | Kim görür? |
+| :--- | :--- | :--- |
+| **Beni bekleyenler** | Sizden işlem bekleyen siparişler | Herkes, kendi işini |
+| **Siparişler** | Çok kalemli talep, hazır liste ekleme, onay, atama, satın alma, teslim, fatura ve dekont, süreç PDF'i | Herkes, yetkisi kadar |
+| **Parça kataloğu** | Sık alınan parçalar ve fiyat geçmişi | Üye kendi ekibini, diğerleri hepsini |
+| **Stok** | Parça miktarı ve yeri, kullanım kaydı, kutu etiketi, BOM'dan sipariş | Herkes; kendi ekibininkini değiştirir |
+| **Ödünç ekipman** | Kimde, ne zaman dönecek | Herkes |
+| **Sponsorlar** | Görüşmeler, sıradaki adım, teşekkür | Kaptanlar ve finans kaptanı |
+| **Bütçe** | Kasa, belge takibi, notlar, borç ve alacak, vakıf tablosu | Yalnızca finans kaptanı |
+| **Üyeler** | Başvuru onayı, rol ve ekip atama | Kaptanlar |
 
-| Sayfa | Ne işe yarar? |
-| :--- | :--- |
-| **Beni Bekleyenler** | Girişten sonra açılan sayfa. Rolünüze göre sizden işlem bekleyen siparişleri listeler. |
-| **Siparişler** | Yeni talep açma, onaylama, satın alma, teslim alma ve reddetme. Her siparişin geçmişi ve yorumları vardır. |
-| **Parça Kataloğu** | Onaylı standart parçalar. Katalogdan doğrudan sipariş açılabilir, parçanın fiyat geçmişi görülebilir. |
-| **Bütçe ve Raporlama** | Harcama özeti ve grafikler, yazdırma/PDF ve Excel çıktısı. |
-| **Üye Onayları** | Yeni üye başvurularının değerlendirildiği sayfa. Yalnızca Kaptan görür. |
-
-Ayrıca sipariş, serbest metinle de yazılabilir: yapay zeka (Gemini) metni sipariş formuna çevirir, siz kontrol edip onaylamadan kayıt oluşmaz.
-
-## Bir sipariş nasıl ilerler?
-
-```mermaid
-flowchart LR
-    A[Talep açıldı] --> B[Onaylandı]
-    B --> C[Satın alındı]
-    C --> D[Teslim alındı]
-    A --> E[Reddedildi]
-```
-
-1. **Talep:** Mühendis veya Kaptan siparişi açar. Onaylanana kadar talep düzenlenebilir ya da iptal edilebilir.
-2. **Onay:** Finans veya Kaptan talebi onaylar ya da gerekçe yazarak reddeder.
-3. **Satın alma:** Finans veya Kaptan siparişi verir, gerekirse tutarı gerçek fatura tutarına göre günceller.
-4. **Teslim:** Parça gelince siparişi açan kişi, Finans veya Kaptan teslim alındı olarak işaretler.
-
-Sezon bütçesi varsayılan olarak 1.000.000 TL'dir. Bu sınırı aşacak bir siparişin onayını veritabanı engeller.
-
-## Roller
-
-| Rol | Yetkileri |
-| :--- | :--- |
-| **Kaptan / Koordinatör** | Tüm siparişleri görür, sipariş açar ve onaylar, kataloğu ve bütçe limitini yönetir, yeni üyeleri onaylar. |
-| **Finans** | Tüm siparişleri görür, onaylar ve satın alır, kataloğu ve bütçe limitini yönetir. Sipariş açamaz. |
-| **Mühendis** | Yalnızca kendi departmanının (Elektronik veya Mekanik) siparişlerini ve parçalarını görür, sipariş açar, kendi siparişini teslim alır. |
-
-Yeni kayıt olan kişi, Kaptan onaylayana kadar bekleme ekranında kalır ve hiçbir veriyi göremez.
-
-## Kullanılan teknolojiler
-
-- **Arayüz ve sunucu:** Next.js (App Router), React, TypeScript, Tailwind CSS, shadcn/ui
-- **Veritabanı ve giriş sistemi:** Supabase (PostgreSQL). Yetki ve bütçe kuralları veritabanında, satır düzeyinde güvenlik (RLS) ve trigger'larla uygulanır.
-- **Yapay zeka:** Google Gemini
-- **Testler:** Vitest
+Roller, akış ve tasarım kurallarının tamamı [CLAUDE.md](CLAUDE.md) içindedir.
 
 ## Bilgisayarında çalıştırma
 
-Gerekenler: [Node.js](https://nodejs.org) 20.9 veya üzeri, bir [Supabase](https://supabase.com) projesi ve yapay zekayla sipariş özelliği için bir Gemini API anahtarı.
-
-**1. Projeyi indir ve paketleri kur**
+Gerekenler: [Node.js](https://nodejs.org) 20.9 veya üzeri ve dolu bir `.env.local` dosyası (örneği `.env.example`).
 
 ```bash
-git clone https://github.com/Bellatrix-Elektronik/mikro-erp.git
-cd mikro-erp
 npm install
+npm run dev
 ```
 
-**2. Ortam değişkenlerini ayarla**
+Ardından <http://localhost:3000> adresini açın. `npm run dev` her sayfayı ilk açılışta derler, bu yüzden yavaştır. Gerçek hızı görmek için `npm run build` ve `npm start` kullanın.
 
-`.env.example` dosyasını `.env.local` adıyla kopyala ve şu değerleri doldur:
+### İsteğe bağlı: yerel veritabanı
 
-| Değişken | Açıklama |
-| :--- | :--- |
-| `NEXT_PUBLIC_SUPABASE_URL` | Supabase projesinin adresi |
-| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Supabase'in herkese açık (anon) anahtarı |
-| `GEMINI_API_KEY` | Gemini anahtarı, yalnızca yapay zekayla sipariş için gerekir |
-| `GEMINI_MODEL` | İsteğe bağlı, varsayılanı `gemini-3.6-flash` |
-
-`.env.local` gizli anahtarlar içerir, GitHub'a yüklenmemelidir.
-
-**3. Veritabanını hazırla** (yalnızca yeni bir Supabase projesi kuruyorsan)
-
-`schema.sql` dosyasının içeriğini Supabase panelindeki SQL Editor'da çalıştır. Uygulamadan kayıt olduktan sonra ilk Kaptan'ı yine SQL Editor'dan ata:
-
-```sql
-UPDATE public.users
-SET role = 'executive', team = NULL, is_approved = true
-WHERE email = 'kaptan@example.com';
-```
-
-Sonraki üyeleri Kaptan, Üye Onayları sayfasından onaylar.
-
-**4. Uygulamayı başlat**
+İnternetsiz çalışmak veya ortak veriyi bozmadan denemek için Supabase bilgisayarınızda da çalışabilir. [Docker Desktop](https://www.docker.com/products/docker-desktop) açık olmalıdır.
 
 ```bash
-npm run build
-npm start
+npm run db:start   # ilk seferde birkaç GB indirir
+npm run db:reset   # şemayı ve deneme hesaplarını kurar (yerel verileri siler)
+npm run dev
 ```
 
-Ardından tarayıcıda <http://localhost:3000> adresini aç. Kod yazarken bunların yerine `npm run dev` kullanılabilir.
+`db:start`, `.env.development.local` dosyasını yazar ve `npm run dev` artık yerel veritabanına bağlanır. Ortak veritabanına dönmek için bu dosyayı silin. Deneme hesaplarının hepsinin parolası `bellatrix1`:
 
-### Diğer komutlar
+| E-posta | Rol |
+| :--- | :--- |
+| `kaptan@bellatrix.test` | RC Kaptanı |
+| `mekanik.kaptan@bellatrix.test` | Human Powered Kaptanı |
+| `uye@bellatrix.test` | RC Üyesi |
+| `mekanik.uye@bellatrix.test` | Human Powered Üyesi |
+| `dilara@bellatrix.test` | Finans kaptanı |
+| `finans@bellatrix.test` | Finans üyesi |
+| `aday@bellatrix.test` | Onay bekleyen başvuru |
+
+Veritabanı ekranı: <http://127.0.0.1:54323>. Durdurmak için `npm run db:stop`.
+
+## Yayına alma
+
+1. Türkiye'ye yakın bir bölgede (örneğin Frankfurt) bir Supabase projesi açın ya da Supabase'i kendi sunucunuza kurun.
+2. `schema.sql` dosyasını SQL Editor'da çalıştırın. Dosya eski sürümü de yerinde yükseltir ve tekrar çalıştırılabilir. `supabase/seed.sql` dosyasını yayında **çalıştırmayın**.
+3. `.env.example` dosyasını `.env.local` adıyla kopyalayıp değerleri doldurun.
+4. Kendi hesabınızla kayıt olun ve ilk kaptanı SQL Editor'dan atayın:
+
+   ```sql
+   UPDATE public.users
+   SET role = 'executive', team = 'electronics', is_approved = true
+   WHERE email = 'kaptan@example.com';
+   ```
+
+5. Diğer herkesi Üyeler sayfasından onaylayın. Finans kaptanı atanmadan siparişler finansta ilerlemez.
+
+## Komutlar
 
 | Komut | Ne yapar? |
 | :--- | :--- |
-| `npm test` | Birim testlerini çalıştırır |
-| `npm run typecheck` | TypeScript tip kontrolü yapar |
+| `npm test` | Birim testleri |
+| `npm run typecheck` | Tip denetimi |
+| `npm run db:start`, `db:reset`, `db:stop` | Yerel veritabanı |
 
-## Klasör yapısı
-
-```text
-schema.sql          Veritabanı tabloları, yetki kuralları ve trigger'lar
-src/app/            Sayfalar ve sunucu işlemleri (actions/)
-src/components/     Arayüz bileşenleri
-src/lib/            Ortak kurallar, yardımcılar ve testler
-CLAUDE.md           Ayrıntılı iş kuralları ve mimari kararlar
-index.html          İlk tasarım prototipi, uygulamanın parçası değildir
-```
+Birlikte çalışma düzeni: [CONTRIBUTING.md](CONTRIBUTING.md)

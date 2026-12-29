@@ -1,11 +1,15 @@
 import { describe, it, expect } from "vitest";
 import {
+  DOC_STAGES,
+  DOC_STAGE_MISSING,
   PRIORITY_RANK,
   ROLE_LABELS,
-  canApproveOrders,
   canCreateOrder,
   canManageCatalog,
   canManageMembers,
+  canSeeBudget,
+  isFinanceRole,
+  roleTitle,
 } from "./roles";
 
 describe("PRIORITY_RANK", () => {
@@ -16,31 +20,38 @@ describe("PRIORITY_RANK", () => {
 });
 
 describe("yetki matrisi", () => {
-  it("mühendis yalnızca sipariş açabilir", () => {
-    expect(canCreateOrder("engineer")).toBe(true);
-    expect(canApproveOrders("engineer")).toBe(false);
-    expect(canManageCatalog("engineer")).toBe(false);
-    expect(canManageMembers("engineer")).toBe(false);
+  it("sipariş yalnızca ekibi olan üye ve kaptan açar", () => {
+    expect(canCreateOrder("engineer", "electronics")).toBe(true);
+    expect(canCreateOrder("executive", "mechanics")).toBe(true);
+    expect(canCreateOrder("executive", null)).toBe(false);
+    expect(canCreateOrder("finance", null)).toBe(false);
+    expect(canCreateOrder("finance_captain", null)).toBe(false);
   });
-  it("finans onaylar ve kataloğu yönetir; sipariş açamaz, üye yönetemez", () => {
-    expect(canCreateOrder("finance")).toBe(false);
-    expect(canApproveOrders("finance")).toBe(true);
-    expect(canManageCatalog("finance")).toBe(true);
-    expect(canManageMembers("finance")).toBe(false);
-  });
-  it("kaptan her şeyi yapabilir", () => {
-    expect(canCreateOrder("executive")).toBe(true);
-    expect(canApproveOrders("executive")).toBe(true);
-    expect(canManageCatalog("executive")).toBe(true);
-    expect(canManageMembers("executive")).toBe(true);
+  it("bütçe yalnızca finans kaptanına açıktır; üyeyi yalnızca kaptan yönetir", () => {
+    const roles = ["engineer", "executive", "finance", "finance_captain"] as const;
+    expect(roles.filter(canSeeBudget)).toEqual(["finance_captain"]);
+    expect(roles.filter(canManageMembers)).toEqual(["executive"]);
+    expect(roles.filter(isFinanceRole)).toEqual(["finance", "finance_captain"]);
+    expect(roles.filter(canManageCatalog)).toEqual(["executive", "finance", "finance_captain"]);
   });
 });
 
-describe("ROLE_LABELS", () => {
-  it("hiçbir etikette Executive geçmez", () => {
-    for (const label of Object.values(ROLE_LABELS)) {
-      expect(label).not.toMatch(/executive/i);
-    }
-    expect(ROLE_LABELS.executive).toBe("Kaptan / Koordinatör");
+describe("etiketler", () => {
+  it("arayüzde Executive veya Engineer geçmez", () => {
+    for (const label of Object.values(ROLE_LABELS)) expect(label).not.toMatch(/executive|engineer/i);
+  });
+  it("yalnızca tamamlanan belge sürecinde eksik yoktur", () => {
+    expect(DOC_STAGES.filter((s) => DOC_STAGE_MISSING[s] === null)).toEqual(["receipt_uploaded"]);
+  });
+});
+
+describe("roleTitle", () => {
+  it("ekipli rolleri ekibiyle, finansı tek başına yazar", () => {
+    expect(roleTitle("executive", "electronics")).toBe("RC Kaptanı");
+    expect(roleTitle("executive", "mechanics")).toBe("Human Powered Kaptanı");
+    expect(roleTitle("executive", "rocket")).toBe("Roket Kaptanı");
+    expect(roleTitle("engineer", "rocket")).toBe("Roket Üyesi");
+    expect(roleTitle("executive", null)).toBe("Kaptan");
+    expect(roleTitle("finance_captain", null)).toBe("Finans Kaptanı");
   });
 });

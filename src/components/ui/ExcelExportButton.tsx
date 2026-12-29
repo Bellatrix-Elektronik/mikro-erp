@@ -42,7 +42,7 @@ export function ExcelExportButton({ fileName, sheets, label = "Excel'e Aktar" }:
         {busy ? "Hazırlanıyor…" : label}
       </Button>
       {error && (
-        <span role="alert" className="mt-1 text-xs text-red-300">
+        <span role="alert" className="mt-1 text-xs text-bad">
           {error}
         </span>
       )}
