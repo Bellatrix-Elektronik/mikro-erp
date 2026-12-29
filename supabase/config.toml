@@ -1,0 +1,38 @@
+# Yerel geliştirme ayarı (npm run db:start). Yayındaki projeyi etkilemez.
+project_id = "bellatrix-panel"
+
+[api]
+port = 54321
+schemas = ["public"]
+max_rows = 1000
+
+[db]
+port = 54322
+major_version = 17
+
+[db.seed]
+enabled = true
+sql_paths = ["./seed.sql"]
+
+[studio]
+port = 54323
+
+[storage]
+file_size_limit = "10MiB"
+
+[auth]
+site_url = "http://localhost:3000"
+additional_redirect_urls = ["http://localhost:3000/auth/confirm", "http://localhost:3000/auth/confirm**"]
+minimum_password_length = 12
+
+[auth.email]
+enable_signup = true
+# Yerelde e-posta doğrulaması istenmez; yayında açık olmalıdır.
+enable_confirmations = false
+
+[auth.mfa.totp]
+enroll_enabled = true
+verify_enabled = true
+
+[analytics]
+enabled = false

@@ -1,16 +1,38 @@
-// "Beni Bekleyenler": siparişleri rol ve kullanıcıya göre iş kuyruklarına ayırır.
+// "Beni bekleyenler": siparişleri rol ve kullanıcıya göre iş kuyruklarına ayırır.
 // Sayfa ve kenar menü sayacı aynı fonksiyonu kullanır; böylece sayaç ile liste hiç ayrışmaz.
-// Satırlar zaten RLS ile süzülmüş gelir (mühendis yalnızca kendi takımını görür).
+// Satırlar zaten RLS ile süzülmüş gelir. Kuyruklar ayrıktır: bir sipariş en çok bir kuyrukta görünür.
 
-import { PRIORITY_RANK, canApproveOrders } from "./roles";
-import type { Order, UserRole } from "./supabase/database.types";
+import { PRIORITY_RANK } from "./roles";
+import type { Viewer } from "./orderPermissions";
+import type { Order } from "./supabase/database.types";
 
 export type InboxRow = Pick<
   Order,
-  "id" | "status" | "requested_by" | "created_at" | "finance_approved_at" | "ordered_at" | "rejected_at" | "priority"
+  | "id"
+  | "status"
+  | "doc_stage"
+  | "team"
+  | "requested_by"
+  | "assigned_to"
+  | "priority"
+  | "created_at"
+  | "updated_at"
+  | "finance_approved_at"
+  | "ordered_at"
+  | "rejected_at"
 >;
 
-export type InboxQueueId = "approve" | "purchase" | "receive" | "myPending" | "myRejected";
+export type InboxQueueId =
+  | "revision"
+  | "approve"
+  | "unassigned"
+  | "purchase"
+  | "documents"
+  | "receive"
+  | "myPending"
+  | "teamInFinance"
+  | "othersWork"
+  | "myRejected";
 
 export interface InboxQueue<T extends InboxRow> {
   id: InboxQueueId;
@@ -21,57 +43,70 @@ export interface InboxQueue<T extends InboxRow> {
   orders: T[];
 }
 
-/** Reddedilen talepler bu kadar gün "son kararlar" kuyruğunda görünür. */
+/** Reddedilen talepler bu kadar gün listede kalır. */
 export const REJECTED_WINDOW_DAYS = 14;
 const DAY_MS = 86_400_000;
 
-const byOldest = <T extends InboxRow>(since: (o: T) => string) => (a: T, b: T) => since(a).localeCompare(since(b));
-/** İşlem kuyruklarında önce acil/yüksek öncelik, aynı öncelikte en uzun bekleyen. */
-const byPriorityThenOldest =
-  <T extends InboxRow>(since: (o: T) => string) =>
-  (a: T, b: T) =>
-    PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority] || since(a).localeCompare(since(b));
+const purchased = (o: InboxRow) => o.status === "ordered" || o.status === "delivered";
+const docsMissing = (o: InboxRow) => purchased(o) && o.doc_stage !== "receipt_uploaded";
+const inProgress = (o: InboxRow) => o.status === "approved" || o.status === "ordered" || docsMissing(o);
 
-function queue<T extends InboxRow>(
-  id: InboxQueueId,
-  actionable: boolean,
-  since: (o: T) => string,
-  orders: T[],
-): InboxQueue<T> {
-  const order = actionable ? byPriorityThenOldest(since) : byOldest(since);
-  return { id, actionable, since, orders: [...orders].sort(order) };
-}
+const created = (o: InboxRow) => o.created_at;
+const approvedAt = (o: InboxRow) => o.finance_approved_at ?? o.created_at;
+const orderedAt = (o: InboxRow) => o.ordered_at ?? o.created_at;
+const updatedAt = (o: InboxRow) => o.updated_at;
+const rejectedAt = (o: InboxRow) => o.rejected_at ?? o.updated_at;
+const stageStart = (o: InboxRow) => o.ordered_at ?? o.finance_approved_at ?? o.created_at;
 
-export function buildInbox<T extends InboxRow>(orders: T[], role: UserRole, userId: string, now: number): InboxQueue<T>[] {
-  const created = (o: T) => o.created_at;
+/** Yalnızca dolu kuyrukları döner; önce öncelik, sonra bekleme süresi. */
+export function buildInbox<T extends InboxRow>(orders: T[], viewer: Viewer, now: number): InboxQueue<T>[] {
+  const queues: InboxQueue<T>[] = [];
+  const add = (id: InboxQueueId, actionable: boolean, since: (o: T) => string, match: (o: T) => boolean) => {
+    const rows = orders
+      .filter(match)
+      .sort((a, b) => PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority] || Date.parse(since(a)) - Date.parse(since(b)));
+    if (rows.length > 0) queues.push({ id, actionable, since, orders: rows });
+  };
 
-  if (canApproveOrders(role)) {
-    return [
-      queue("approve", true, created, orders.filter((o) => o.status === "pending")),
-      queue("purchase", true, (o) => o.finance_approved_at ?? o.created_at, orders.filter((o) => o.status === "approved")),
-      queue("receive", true, (o) => o.ordered_at ?? o.created_at, orders.filter((o) => o.status === "ordered")),
-    ];
+  const own = (o: T) => o.requested_by === viewer.id;
+  const assignedToMe = (o: T) => o.assigned_to === viewer.id;
+  const recentlyRejected = (o: T) =>
+    o.status === "rejected" && o.rejected_at !== null && Date.parse(o.rejected_at) >= now - REJECTED_WINDOW_DAYS * DAY_MS;
+
+  switch (viewer.role) {
+    case "engineer":
+      add("revision", true, updatedAt, (o) => own(o) && o.status === "revision");
+      add("receive", true, orderedAt, (o) => own(o) && o.status === "ordered");
+      add("myPending", false, created, (o) => own(o) && o.status === "pending");
+      add("myRejected", false, rejectedAt, (o) => own(o) && recentlyRejected(o));
+      break;
+    case "executive": {
+      const team = (o: T) => o.team === viewer.team;
+      add("approve", true, created, (o) => team(o) && o.status === "pending");
+      add("receive", true, orderedAt, (o) => own(o) && o.status === "ordered");
+      add("teamInFinance", false, stageStart, (o) => team(o) && inProgress(o) && !(own(o) && o.status === "ordered"));
+      break;
+    }
+    case "finance_captain":
+      add("unassigned", true, approvedAt, (o) => o.status === "approved" && !o.assigned_to);
+      add("purchase", true, approvedAt, (o) => o.status === "approved" && assignedToMe(o));
+      add("documents", true, orderedAt, (o) => docsMissing(o) && (!o.assigned_to || assignedToMe(o)));
+      add("othersWork", false, stageStart, (o) => inProgress(o) && !!o.assigned_to && !assignedToMe(o));
+      break;
+    case "finance":
+      add("purchase", true, approvedAt, (o) => o.status === "approved" && assignedToMe(o));
+      add("documents", true, orderedAt, (o) => docsMissing(o) && assignedToMe(o));
+      break;
   }
-
-  const mine = orders.filter((o) => o.requested_by === userId);
-  const cutoff = now - REJECTED_WINDOW_DAYS * DAY_MS;
-  return [
-    queue("receive", true, (o) => o.ordered_at ?? o.created_at, mine.filter((o) => o.status === "ordered")),
-    queue("myPending", false, created, mine.filter((o) => o.status === "pending")),
-    queue(
-      "myRejected",
-      false,
-      (o) => o.rejected_at ?? o.created_at,
-      mine.filter((o) => o.status === "rejected" && o.rejected_at !== null && Date.parse(o.rejected_at) >= cutoff),
-    ),
-  ];
+  return queues;
 }
 
-/** Kenar menüdeki sayaç: yalnızca kullanıcının işlem yapması gereken siparişler. */
-export function inboxActionCount(orders: InboxRow[], role: UserRole, userId: string, now: number): number {
-  return buildInbox(orders, role, userId, now)
+/** Kenar menüdeki sayaç: yalnızca kullanıcının işlem yapması gereken siparişler, her biri bir kez. */
+export function inboxActionCount(orders: InboxRow[], viewer: Viewer, now: number): number {
+  const ids = buildInbox(orders, viewer, now)
     .filter((q) => q.actionable)
-    .reduce((n, q) => n + q.orders.length, 0);
+    .flatMap((q) => q.orders.map((o) => o.id));
+  return new Set(ids).size;
 }
 
 /** "bugün", "1 gündür", "12 gündür" */

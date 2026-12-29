@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { ArrowDown, ArrowUp, ChevronsUpDown } from "lucide-react";
 import { flexRender, type Column, type RowData, type Table as TanstackTable } from "@tanstack/react-table";
 import { cn } from "cn";
+import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
 declare module "@tanstack/react-table" {
@@ -34,12 +35,12 @@ export function SortableHeader<TData, TValue>({ column, children }: { column: Co
   );
 }
 
-/** TanStack tablo örneğini shadcn Table bileşenleriyle çizer. */
+/** TanStack tablo örneğini çizer. Uzun listelerde getPaginationRowModel() verin; sayfa düğmeleri kendiliğinden çıkar. */
 export function DataTable<TData>({ table, emptyMessage }: { table: TanstackTable<TData>; emptyMessage: ReactNode }) {
   const rows = table.getRowModel().rows;
 
   return (
-    <div className="rounded-lg border bg-card">
+    <div className="overflow-hidden rounded-xl border bg-card">
       <Table>
         <TableHeader className="bg-muted/50">
           {table.getHeaderGroups().map((group) => (
@@ -78,6 +79,21 @@ export function DataTable<TData>({ table, emptyMessage }: { table: TanstackTable
           )}
         </TableBody>
       </Table>
+      {table.options.getPaginationRowModel && table.getPageCount() > 1 && (
+        <div className="flex items-center justify-between border-t px-3 py-2 text-xs text-muted-foreground">
+          <span className="tabular-nums">
+            {table.getFilteredRowModel().rows.length} kayıt, sayfa {table.getState().pagination.pageIndex + 1}/{table.getPageCount()}
+          </span>
+          <span className="flex gap-1">
+            <Button variant="outline" size="xs" disabled={!table.getCanPreviousPage()} onClick={() => table.previousPage()}>
+              Önceki
+            </Button>
+            <Button variant="outline" size="xs" disabled={!table.getCanNextPage()} onClick={() => table.nextPage()}>
+              Sonraki
+            </Button>
+          </span>
+        </div>
+      )}
     </div>
   );
 }

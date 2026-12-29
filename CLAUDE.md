@@ -1,142 +1,198 @@
-# CLAUDE.md — Mikro-ERP İş Mantığı, Mimari ve Güvenlik Kılavuzu (Seçenek A)
+# CLAUDE.md: Bellatrix Panel iş mantığı, mimari ve güvenlik kılavuzu
 
-Bu belge, **Mikro-ERP** projesinin bağlayıcı ürün mantığını, rol sınırlarını, veritabanı kurallarını (`schema.sql`) ve arayüz standartlarını tanımlar.
+Bu belge projenin bağlayıcı kurallarını tanımlar. Kaynağı "Satın alım ve bütçe sistemi gereksinimleri" belgesidir (Tuna, 24 Aralık 2026). Kod, `schema.sql` ve bu belge çelişirse önce hangisinin doğru olduğu netleştirilir, sonra üçü birlikte güncellenir.
 
----
-
-## 1. Mimari Karar (Seçenek A: Supabase + Next.js App Router)
-
-- **Veritabanı, Auth ve İş Kuralları:** Supabase (PostgreSQL 15+, Supabase Auth, Row-Level Security + PL/pgSQL Trigger durum makinesi).
-- **Frontend & Sunucu Katmanı:** Next.js (App Router, TypeScript), `@supabase/ssr`, Server Actions.
-- **Arayüz Kütüphanesi:** Tailwind CSS + `shadcn/ui` + `@tanstack/react-table` + `lucide-react` + `Tremor` / `Recharts`.
-- **Yapay Zeka Katmanı:** `@google/genai` SDK (varsayılan `gemini-3.6-flash`, `GEMINI_MODEL` ortam değişkeniyle yapılandırılabilir), yalnızca Server Action üzerinde çalışır.
-- **Arşivlenen Katman:** C++17 Crow backend (`src/*.cpp`, `include/`, `CMakeLists.txt`, `Dockerfile`, `docker-compose.yml`) aktif veri yolundan çıkarılmıştır.
-- **Prototip:** `index.html` yalnızca etkileşimli tasarım/akış referansıdır; üretim uygulamasında tüm veri işlemleri doğrudan Supabase üzerinden yürütülür.
+Proje geliştirme aşamasındadır; hiçbir kural değişmez değildir. Kural değişikliği önce buraya yazılır.
 
 ---
 
-## 2. Rol Hiyerarşisi, Terminoloji ve Yetki Matrisi
+## 1. Mimari
 
-> **KRİTİK TERMİNOLOJİ KURALI:** Kullanıcı arayüzünde, bildirimlerde, tablolarda ve raporlarda **"Executive"** kelimesi **ASLA** kullanılmaz. Bu rolün Türkçe karşılığı her yerde **"Kaptan / Koordinatör"** (veya kısaca **"Kaptan"**) olarak yazılır. Veritabanı enum değeri (`role = 'executive'`) yalnızca teknik şema düzeyinde korunur.
+- **Veritabanı, giriş ve iş kuralları:** Supabase (PostgreSQL, Auth, Storage). Yetki ve durum kuralları veritabanındadır: RLS, trigger ve `SECURITY DEFINER` fonksiyonlar.
+- **Ortam:** ortak veritabanı `bellatrix` Supabase projesidir (İrlanda, `eu-west-1`). İsteyen `npm run db:start` ile Docker üzerinde yerel bir kopya çalıştırır. Kod değişmez, yalnızca ortam değişkenleri değişir.
+- **Arayüz ve sunucu:** Next.js App Router, TypeScript, `@supabase/ssr`, Server Actions.
+- **Bileşenler:** Tailwind CSS, `shadcn/ui`, `@tanstack/react-table`, `lucide-react`. Grafikler elle çizilen SVG/CSS'tir; grafik kütüphanesi eklenmez.
+- **Yapay zekâ:** `@google/genai`, yalnızca Server Action içinde.
+- **Arşiv:** C++ katmanı (`src/*.cpp`, `include/`, `CMakeLists.txt`) ve `index.html` prototipi uygulamanın parçası değildir.
 
-| Eylem / Yetki | Kaptan / Koordinatör (`executive`) | Finans (`finance`) | Mühendis (`engineer`) | Onaysız Aday (`is_approved = false`) |
+---
+
+## 2. Roller ve yetkiler
+
+Her rol yalnızca kendi sorumluluğundaki işleri görür.
+
+| Veritabanı değeri | Arayüzdeki adı | Ekip |
+| :--- | :--- | :--- |
+| `engineer` | Üye | zorunlu |
+| `executive` | Kaptan | zorunlu (eski kayıtta boş olabilir) |
+| `finance` | Finans | yok |
+| `finance_captain` | Finans Kaptanı (Dilara) | yok, takımda en fazla bir kişi |
+
+"Executive" ve "Engineer" kelimeleri arayüzde kullanılmaz; etiketler `lib/roles.ts` içindedir.
+
+Takımda üç ekip vardır. Ekran adı yalnızca `TEAM_LABELS` ile yazılır; veritabanı değerleri eski adlarla kalmıştır:
+
+| Veritabanı değeri | Ekip | Kaptanı |
+| :--- | :--- | :--- |
+| `electronics` | RC | RC Kaptanı |
+| `mechanics` | Human Powered | Human Powered Kaptanı |
+| `rocket` | Roket | Roket Kaptanı |
+
+| Eylem | Üye | Kaptan | Finans | Finans Kaptanı |
 | :--- | :---: | :---: | :---: | :---: |
-| **Sipariş Görünürlüğü** | Tüm Takımlar | Tüm Takımlar | Sadece Kendi Takımı (`electronics` / `mechanics`) | **0 Satır (RLS Engeli)** |
-| **Yeni Sipariş Açma** | Evet *(Takım seçerek)* | **HAYIR (`can_create_order = false`)** | Evet *(Kendi takımına)* | **HAYIR** |
-| **Kendi `pending` Siparişini İptal/Düzenleme** | Evet | - | Evet *(Onaylanmadan önce)* | **HAYIR** |
-| **Sipariş Onaylama (`approved`)** | Evet *(Kendi açtığı dahil)* | Evet | **HAYIR** | **HAYIR** |
-| **Satın Alma & Fatura Tutarı Güncelleme (`ordered`)** | Evet | Evet | **HAYIR** | **HAYIR** |
-| **Teslim Alma (`delivered`)** | Evet | Evet | Evet *(Sadece kendi açtığı sipariş)* | **HAYIR** |
-| **Sipariş Reddetme (`rejected`)** | Evet *(Min 5 krkt gerekçe; kendi siparişi için arayüzde yalnızca İptal)* | Evet *(Min 5 krkt gerekçe)* | **HAYIR** | **HAYIR** |
-| **Parça Kataloğu Görünürlüğü** | Tüm Kütüphane | Tüm Kütüphane | Sadece Kendi Departmanı | **0 Satır (RLS Engeli)** |
-| **Kataloğa Standart Parça Ekleme/Güncelleme** | Evet | Evet *(Maliyet/Tedarikçi)* | **HAYIR (Sadece Katalogdan Sipariş Açar)** | **HAYIR** |
-| **Üye Başvurusu Onaylama** | Evet (`public.approve_user`) | **HAYIR** | **HAYIR** | **HAYIR** |
-| **1M TL Bütçe Limitini Değiştirme** | Evet | Evet | **HAYIR (Salt Okunur Takım Özeti)** | **HAYIR** |
+| Gördüğü siparişler | kendi talepleri | kendi ekibi | kendisine atananlar | kaptanların ilettikleri |
+| Talep açma | evet | evet, kendi ekibine | hayır | hayır |
+| Kendi talebini düzenleme, iptal (kaptan onayından önce) | evet | evet | - | - |
+| Finansa iletme (asıl sipariş) | hayır | kendi ekibi | hayır | hayır |
+| Düzeltmeye geri gönderme | hayır | kendi ekibi | hayır | hayır |
+| Reddetme (gerekçe en az 5 karakter) | hayır | kendi ekibi | hayır | iletilmiş, satın alınmamış |
+| İş atama | hayır | hayır | hayır | evet |
+| Satın alma, fatura ve dekont | hayır | hayır | atanan iş | evet |
+| Teslim alma | kendi talebi | kendi ekibi | atanan iş | evet |
+| Belge dosyasını açma | hayır (adımı görür) | kendi ekibi | atanan iş | evet |
+| Katalog görme / yönetme | kendi ekibi / hayır | hepsi / evet | hepsi / evet | hepsi / evet |
+| Üye onayı, rol ve ekip atama | hayır | evet | hayır | hayır |
+| Stok görme / kendi ekibininkini değiştirme | evet / evet | evet / evet | evet / hayır | evet / hayır |
+| Ekipman ödünç alma / listeyi yönetme | evet / hayır | evet / evet | evet / hayır | evet / hayır |
+| Sponsorlar | hayır | evet | hayır | evet |
+| Üyelik kapatma | hayır | evet | hayır | hayır |
+| Bütçe modülü | **hayır** | **hayır** | **hayır** | **evet, tamamı** |
+
+- Rol ve ekip, Üyeler sayfasındaki seçim kutusundan `public.approve_user` ile atanır. Kimse kendi rolünü değiştiremez; tek istisna, ekibi boş kaptanın ekibini bir kez seçmesidir.
+- Onaysız kullanıcı (`is_approved = false`) hiçbir veri göremez.
+- Takımdan ayrılanın üyeliği `public.deactivate_user` ile kapatılır (`deactivated_at`); siparişleri ve geçmişi kalır.
+- **İkinci adım (telefon kodu)** kaptan, finans ve finans kaptanında zorunlu, üyede isteğe bağlıdır. Kodu girilmemiş oturum veritabanında da yetki alamaz (`public.mfa_ok`).
+- Parola en az 12 karakterdir (`lib/password.ts`).
+- Yetki kuralı üç yerde aynı olmalıdır: `schema.sql` (asıl denetim), `lib/orderPermissions.ts` (düğmeleri gösterir), bu tablo.
 
 ---
 
-## 3. Düzeltilmiş Ürün ve İş Mantığı Kuralları (Business Logic)
-
-Önceki taslaklarda bulunan mantıksal çelişkiler giderilmiş ve aşağıdaki **7 temel ERP iş kuralı** kesinleştirilmiştir:
-
-1. **Siparişin Departmanı (`orders.team`) Sipariş Satırında Tutulur:**
-   - Bir siparişin hangi departmana (`electronics` veya `mechanics`) ait olduğu, siparişi açan kişinin profilinden dolaylı türetilmez; doğrudan `orders.team` sütununa yazılır.
-   - **Neden?** (a) Bir mühendis ileride takım değiştirirse geçmiş siparişlerin bütçe ve departman geçmişi bozulmamalıdır. (b) Kaptan (`executive`) bir departman adına sipariş açtığında, Kaptanın kendi profilinde takım olmadığı için sipariş "takımsız/hayalet" kalmamalıdır.
-   - Mühendis sipariş açtığında trigger otomatik olarak `NEW.team := public.my_team()` atar; Kaptan sipariş açtığında hedef departmanı seçer.
-
-2. **Kaptanın Kendi Siparişini Onaylayabilmesi (4-Göz kuralı kaldırıldı, 2026-11-24):**
-   - Kaptan / Koordinatör hem sipariş açabilir hem de kendi açtığı siparişi dahil onaylayabilir, satın alındı olarak işaretleyebilir ve fatura tutarını revize edebilir. Küçük ekipte ikinci onaycı beklemek gereksiz yavaşlık yaratıyordu.
-   - Mühendisin açtığı siparişi Finans veya Kaptan onaylar.
-   - Kendi siparişinde arayüzde "Reddet" gösterilmez; talebi geri çekmek için "İptal" (`DELETE`) kullanılır.
-
-3. **Zorunlu Sezonluk Bütçe Tavanı (Hard Budget Cap — 1.000.000 TL):**
-   - Bütçe limiti yalnızca görsel bir grafik değildir. Bir sipariş `pending -> approved` veya `approved -> ordered` durumuna geçirilirken, veritabanı trigger'ı mevcut harcamaları (`approved`, `ordered`, `delivered` toplamı) kontrol eder.
-   - Yeni siparişle birlikte toplam tutar `budget_settings.total_limit_cents` (varsayılan `100.000.000` kuruş = `1.000.000 TL`) sınırını aşıyorsa veritabanı işlemi `check_violation` hatasıyla reddeder.
-
-4. **Tahmini Talep Fiyatı vs. Gerçek Satın Alma (Fatura) Tutarı:**
-   - Mühendis siparişi açarken gördüğü liste fiyatını girer. Mühendis onay sonrasında fiyatı asla değiştiremez.
-   - Ancak **Finans** (veya Kaptan), siparişi onaylarken (`approved`) veya satın alırken (`ordered`) kargo, KDV, gümrük veya tedarikçi iskontosundan doğan **gerçek fatura tutarını (`total_price_cents`)** güncelleyebilir. Sipariş `ordered` veya `delivered` olduktan sonra tutar tamamen kilitlenir.
-
-5. **Mühendisin Kendi `pending` Talebini Geri Çekebilmesi / Düzeltebilmesi:**
-   - Sipariş henüz `pending` aşamasındayken (Finans işlem yapmadan önce), siparişi açan mühendis yanlış girdiği adet/link/fiyat bilgisini güncelleyebilir veya talebi tamamen iptal edebilir (`DELETE`).
-   - Her durum geçişi, beklemedeki talebin düzenlenmesi ve fatura tutarı revizyonu `trg_orders_log_event` ile `order_events` tablosuna (kim, ne zaman, eski/yeni tutar, ret gerekçesi) yazılır. Siparişi görebilen herkes aynı tabloya yorum ekleyebilir; kayıtlar değiştirilemez/silinemez. Arayüzde sipariş satırındaki "Geçmiş" düğmesi zaman çizelgesini açar.
-   - Talep bağlamı (`justification` gerekçe, `needed_by` ihtiyaç tarihi, `priority` normal/yüksek/acil) da yalnızca `pending` iken düzenlenir; onaydan sonra trigger kilitler. Beni Bekleyenler işlem kuyrukları önce önceliğe, sonra bekleme süresine göre sıralanır.
-
-6. **Standart Parça Kütüphanesi (`public.parts`) Kalite Kontrolü:**
-   - "Onaylı Standart Parça" kütüphanesine her mühendisin rastgele parça eklemesi kütüphaneyi standart olmaktan çıkarır.
-   - Mühendisler kendi departmanlarının kütüphanesini görür ve katalogdan tek tıkla sipariş talebi oluşturur; ancak kütüphaneye yeni standart parça tanımlama ve referans fiyat güncelleme yetkisi yalnızca **Kaptan / Koordinatör** ve **Finans** rollerine aittir.
-   - Katalogdan açılan sipariş `orders.part_id` ile parçaya bağlanır (aynı departman zorunlu, sonradan değiştirilemez). Referans fiyat/tedarikçi değişiklikleri trigger ile `part_price_history` tablosuna yazılır; katalogdaki "Fiyat Geçmişi" penceresi bu kayıtları ve bağlı siparişlerin gerçek birim fiyatlarını gösterir.
-
-7. **Üye Başvuru Tercihinin Korunması (`requested_team` & `application_note`):**
-   - Kayıt olan adayın hangi departmana/role başvurduğu ve başvuru notu `public.users` tablosunda (`application_note` ve aday takım tercihi olarak) saklanır; böylece Kaptan "Üye Onay Masası"nı açtığında adayın nereye başvurduğunu görür.
-   - `is_approved = false` olduğu sürece aday hiçbir RLS fonksiyonundan (`my_team()`, `is_finance()`, `can_create_order()`) yetki alamaz; yetki yalnızca Kaptan `public.approve_user(p_user_id, p_role, p_team)` fonksiyonunu çağırdığında aktifleşir.
-
----
-
-## 4. Veritabanı ve Uygulama Güvenlik Kuralları
-
-1. **Tek Doğruluk Kaynağı (`public.users`) ve RLS:**
-   - Tüm RLS yardımcı fonksiyonları (`is_finance()`, `is_executive()`, `my_team()`, `can_create_order()`) `AND is_approved = true` şartını zorunlu tutar.
-   - Politikalarda yardımcı fonksiyonlar `(SELECT public.is_finance())` biçiminde sarılarak satır başına değil sorgu başına bir kez değerlendirilir.
-2. **Parasal Değerler:**
-   - Tüm tutarlar veritabanında kuruş cinsinden tam sayı (`BIGINT` / `total_price_cents`, `unit_price_cents`, `total_limit_cents`) olarak tutulur. `FLOAT` veya `DOUBLE` kullanılmaz.
-3. **`service_role` Yasağı:**
-   - Next.js Server Action'lar ve Server Component'ler Supabase'e her zaman kullanıcının kendi oturumuyla (`@supabase/ssr`) bağlanır. `SUPABASE_SERVICE_ROLE_KEY` uygulama içi CRUD işlemlerinde kullanılmaz.
-4. **Yapay Zeka Sipariş Akışı (Önce Önizleme, Sonra Kayıt):**
-   - Gemini (`@google/genai`, `gemini-3.6-flash`) serbest metni şematik JSON'a ayrıştırır ve kullanıcıya **düzenlenebilir önizleme** olarak sunar. Kullanıcı onayladıktan sonra standart sipariş oluşturma akışıyla kaydedilir.
-
----
-
-## 5. Arayüz ve Tasarım Kuralları ("Anti-AI-Slop" Rehberi)
-
-1. **Emoji Yasağı:** Butonlarda, menülerde, rozetlerde ve başlıklarda emoji kullanılmaz; yalnızca `lucide-react` çizgisel ikonları (`w-4 h-4`, `strokeWidth={1.75}`) kullanılır.
-2. **Renk Disiplini ("Yörünge" teması, 2026-11-30):** Uzay proje takımı için koyu lacivert-mor kontrol odası. Esinlenme: Astro UXDS (uzay operasyonları koyu teması, sıcaklık ölçekli durum renkleri), NASA 1975 grafik standartları, Open MCT. Mor-indigo **gradyanlar**, neon gölgeler ve yanıp sönen noktalar yasaktır; düz koyu yüzeyler kullanılır. Tokenlar `globals.css` içindedir: sayfa `--background #0b1029`, panel `--card #11183a`, kabuk `shell #070b1f` (koordinat ızgaralı `.shell-surface`), tek vurgu kehribar `signal #f5b547` (aktif sayfa, birincil eylem, onaylanan tutar), ikincil çizgi `orbit #6f7bc8`. Bileşenlerde sabit `bg-white`/`text-zinc-*` yerine anlamsal tokenlar (`bg-card`, `text-muted-foreground`, `border-border`) kullanılır; yazdırma `@media print` ile açık zemine döner. Departman renkleri `lib/roles.ts` `TEAM_COLORS` (Elektronik `#338ced`, Mekanik `#e24d8b`; koyu yüzeyde CVD doğrulamalı). Sipariş durumları: bekleyen sarı, onaylı camgöbeği, satın alınan çivit, teslim yeşil, ret kırmızı; her zaman etiketle birlikte.
-3. **Tipografi:** Gövde `IBM Plex Sans`, başlıklar ve büyük rakamlar `Jost` (`font-display`, Apollo dönemi Futura çizgisi). Etiketlerde tümü büyük harf kullanılmaz.
-4. **Yerleşim:** Girişten sonra `Beni Bekleyenler` (`/inbox`, `lib/paths.ts` `HOME_PATH`) açılır: rolüne göre işlem bekleyen siparişler (Kaptan/Finans: onaylanacak, satın alınacak, teslim bekleyen; mühendis: teslim alacakları, onay bekleyen ve son 14 günde reddedilen talepleri), kuyruk kuralı `lib/inbox.ts`, menü sayacı aynı kuralı kullanır. Sol dikey kenar menü (`Beni Bekleyenler`, `Siparişler`, `Parça Kataloğu`, `Bütçe ve Raporlama`, `Üye Onayları`) kesikli bir yörünge çizgisi üzerindeki ara noktalar olarak çizilir, bulunulan sayfa kehribar noktayla işaretlenir; kullanıcı bilgisi ve çıkış menünün altındadır. İçerik alanında yoğun veri tablosu (`@tanstack/react-table`). Sipariş tablosunda "Talep Eden" ve "Onaylayan" sütunları ile durum rozetinin altında 4 adımlı akış çizgisi (talep, onay, satın alma, teslim) bulunur.
-5. **Sade Dil:** "RLS Kalkanı Aktif!", "Gemini devrede!" gibi sloganlar ve son kullanıcıya açık teknik log/JWT pencereleri kaldırılır (Denetim/Simülasyon araçları yalnızca Kaptan için opsiyonel bir çekmecede tutulur).
-
----
-
-## 6. Proje Dizin Yapısı ve Ortam Değişkenleri
+## 3. Sipariş akışı
 
 ```text
-├── schema.sql                         # Supabase / PostgreSQL tablolar, RLS ve Trigger'lar
-├── CLAUDE.md                          # İş mantığı, mimari ve geliştirme anayasası
-├── .env.example                       # Ortam değişkenleri şablonu
-├── src/
-│   ├── app/
-│   │   ├── (auth)/
-│   │   │   ├── login/page.tsx         # Giriş ve Yeni Üye Başvuru ekranı
-│   │   │   └── waiting-room/page.tsx  # is_approved = false adaylar için bekleme ekranı
-│   │   ├── (dashboard)/
-│   │   │   ├── layout.tsx             # Sol Sidebar + Üst Header + Rol kontrolü
-│   │   │   ├── orders/page.tsx        # Sipariş tablosu ve durum aksiyonları
-│   │   │   ├── catalog/page.tsx       # Donanım parça kütüphanesi (RLS departman izole)
-│   │   │   ├── budget/page.tsx        # 1M TL bütçe analizi ve resmi yazdırma/PDF raporu
-│   │   │   └── members/page.tsx       # Kaptan / Koordinatör üye onay masası
-│   │   └── actions/
-│   │       ├── aiOrderAction.ts       # Gemini doğal dil sipariş ayrıştırma & kayıt Server Action
-│   │       └── orderActions.ts        # Sipariş oluşturma, onay, satın alma, teslimat, ret, iptal
-│   ├── components/
-│   │   ├── ui/                        # shadcn/ui temel bileşenleri
-│   │   ├── orders/                    # Sipariş tablosu, Yeni Talep modalı, AI Talep önizlemesi
-│   │   ├── catalog/                   # Parça listesi ve standart parça tanımlama formu
-│   │   └── budget/                    # KPI kartları ve harcama grafikleri
-│   └── lib/
-│       ├── supabase/
-│       │   ├── client.ts              # Tarayıcı Supabase istemcisi
-│       │   ├── server.ts              # Server Component / Action Supabase istemcisi
-│       │   └── middleware.ts          # Oturum yenileme ve bekleme odası yönlendirme yardımcıları
-│       └── geminiOrderParser.ts       # @google/genai şematik sipariş ayrıştırıcı
+Üye talep açar ──> Kaptan ──> Finans Kaptanı ──> atanan Finans üyesi ──> teslim
+   pending          approved      assigned_to         ordered             delivered
+      ^  │
+      └──┴─ revision (düzeltme)     Fatura alındı -> Fatura yüklendi -> Dekont yüklendi
 ```
 
-### `.env.example` Şablonu
-```env
-NEXT_PUBLIC_SUPABASE_URL=https://your-project.supabase.co
-NEXT_PUBLIC_SUPABASE_ANON_KEY=your-anon-key
-GEMINI_API_KEY=your-gemini-api-key
-GEMINI_MODEL=gemini-3.6-flash
-DISCORD_WEBHOOK_URL=
-TELEGRAM_BOT_TOKEN=
-TELEGRAM_CHAT_ID=
+1. **Talep bir tekliftir.** Kaptan finansa iletene kadar sipariş sayılmaz.
+2. **Kaptan** talebi iletir (`approved`), gerekçeyle reddeder (`rejected`) ya da not yazarak düzeltmeye gönderir (`revision`). Üye düzeltip kaydettiğinde talep yeniden `pending` olur.
+3. **İptal** silme değildir: `cancelled` durumudur, geçmiş korunur. Hiçbir sipariş silinmez.
+4. **Finans kaptanı** işi bir finans üyesine atar. Atanan kişi gerçek tutarı girerek satın alındı olarak işaretler; tutar bundan sonra kilitlenir ve sıfır olamaz.
+5. **Belge süreci sabit sıradadır ve sürecin en kritik kısmıdır:** fatura alındı, fatura yüklendi, dekont yüklendi. Satın almadan sonra başlar, atlanamaz, geri alınamaz. Teslim, belge sürecini beklemez; ancak belgesi eksik sipariş her listede işaretlenir.
+6. **Her adım** `order_events` tablosuna kişi ve tam zaman damgasıyla yazılır. Kayıtlar değiştirilemez. Süreç PDF'i bu tablodan üretilir.
+7. **Bütçe tavanı** iletme ve satın alma anında veritabanında denetlenir. Hata mesajı bütçe rakamı içermez.
+
+### Kalemler
+
+- Bir siparişte 1-200 kalem olur (`order_items`). Oluşturma ve düzenleme yalnızca `public.save_order` RPC'si ile, tek işlemde yapılır.
+- **Yalnızca ürün adı ve adet zorunludur; ürün kodu, bağlantı ve birim fiyat isteğe bağlıdır** (27 Aralık 2026'da değişti: hırdavat gibi alımlarda kod ve bağlantı olmaz). Bağlantısız kalem sayısı formda belirtilir. Gerekçe, ihtiyaç tarihi ve öncelik sipariş düzeyindedir ve isteğe bağlıdır.
+- Fiyatı bilinmeyen kalem varsa `unpriced_count > 0` olur; tutarın eksik olduğu arayüzde belirtilir. Hiç fiyat yoksa `total_price_cents` NULL'dır, 0 değildir.
+- Kalemler `heading` (başlık) alanına göre gruplanır.
+- Hazır liste (yapıştırılan metin, CSV, Excel) düzenlenebilir önizlemeye dönüşür; kullanıcı onaylamadan kayıt oluşmaz. Tablo biçimli liste yapay zekâ olmadan çözümlenir; serbest metin için Gemini kullanılır, anahtar yoksa özellik açıklayıcı bir mesajla kapanır.
+
+### Belgeler
+
+- Dosyalar özel `order-documents` Storage alanında `<order_id>/<uuid>.<uzantı>` yolundadır (PDF, PNG, JPEG, WebP; en fazla 10 MB). Kayıt `public.add_order_document` ile yapılır, belge silinemez.
+- Hedef Google Drive'da saklamaktır. Bağlantı kurulana kadar Storage kullanılır; `order_documents.drive_file_id` Drive kopyası için ayrılmıştır.
+
+---
+
+## 4. Bütçe modülü
+
+Tamamı yalnızca finans kaptanına açıktır; diğer rollerde menüde görünmez, adresi 404 döner.
+
+- **Özet:** gelen ve giden para, kasa bakiyesi, sezon tavanı.
+- **Kasa:** `cash_entries`. Gelen parada `party` parayı getiren, giden parada harcayandır.
+- **Belge takibi:** siparişlerin fatura ve dekont durumu.
+- **Notlar:** `finance_notes` (ani destek, vakıf, genel).
+- **Borç:** `debts` (takımın borcu ve alacağı, kısmi ödeme).
+- **Vakıf tablosu:** `foundation_entries`, sabit şablon ve Excel çıktısı.
+- Satın alınmış siparişler (`ordered`, `delivered`) giden paraya otomatik dahildir; `cash_entries` içine elle tekrar yazılmaz.
+
+---
+
+## 4b. Stok, ekipman ve sponsorlar
+
+- **Stok** (`stock_items`, `stock_moves`): miktar yalnızca `public.move_stock` ile değişir ve her hareket kaydedilir. Teslim alınan siparişin kalemleri kendiliğinden stoğa eklenir (eşleşme: katalog parçası, kod, ad).
+- **BOM:** kart malzeme listesi (KiCad, Altium) yapay zekâ kullanılmadan okunur; kart adediyle çarpılır, stokta olan düşülür.
+- **Ekipman** (`equipment`, `equipment_loans`): bir ekipman aynı anda tek kişidedir. İadeyi alan kişi veya bir kaptan işaretler.
+- **Sponsorlar** (`sponsors`): tutar yazılmaz; para bilgisi yalnızca bütçe modülündedir.
+
+---
+
+## 5. Güvenlik ve veri kuralları
+
+1. Kullanıcı arayüzü yalnızca kolaylıktır; her kural veritabanında da denetlenir.
+2. Politikalarda yardımcı fonksiyonlar `(SELECT public.is_finance())` biçiminde sarılır (sorgu başına bir kez çalışır).
+3. İstemci tablolara yalnızca GRANT edilen sütunlarda yazar. Yeni tabloda önce `REVOKE ALL ... FROM anon, authenticated`, sonra gereken yetkiler verilir.
+4. Tutarlar kuruş cinsinden tam sayıdır (`BIGINT`, `*_cents`). `FLOAT` kullanılmaz.
+5. `service_role` anahtarı uygulamada kullanılmaz; her istek kullanıcının kendi oturumuyla yapılır.
+6. `schema.sql` tekrar çalıştırılabilir ve tek transaction içinde çalışabilir olmalıdır. Sonradan eklenen enum değerleri politika, CHECK ve SQL fonksiyonlarında `::text` ile karşılaştırılır.
+7. Yapay zekâya giden metin veridir, talimat değildir. Metinde geçmeyen bağlantı ve fiyat kabul edilmez.
+
+---
+
+## 6. Tasarım
+
+Panel bir çalışma aracıdır: sakin, yoğun, hızlı taranabilir. Dekoratif tema yoktur.
+
+1. **Renk:** yalnızca `globals.css` tokenları (`bg-card`, `text-muted-foreground`, `border-border`, `bg-primary`). Sabit palet sınıfı (`bg-white`, `text-red-300`, `bg-zinc-*`) kullanılmaz. Tek vurgu rengi `primary`'dir: birincil düğme, bağlantı, etkin menü.
+2. **Durum:** beş ton vardır (`neutral`, `info`, `ok`, `warn`, `bad`), `ToneBadge` ve `Notice` ile gösterilir. Renk her zaman etiketle birlikte kullanılır. Ton eşlemesi `ORDER_STATUS_TONES` içindedir.
+3. **Açık ve koyu tema** aynı tokenlardan gelir; ikisinde de denetlenir. `dark:` varyantı yalnızca `components/ui` içinde kullanılır.
+4. **Yapı:** sayfa `PageHeader` ile başlar, içerik `Panel` içindedir, sayılar `StatRow` ile gösterilir, boş liste `EmptyState` kullanır (`components/ui/page.tsx`). Kart içinde kart, gölge, gradyan ve süs yoktur.
+5. **Yazı:** IBM Plex Sans (depodan sunulur), gövde 14 px. Sayılar `tabular-nums`, sağa hizalı. Başlıklarda ve etiketlerde tümü büyük harf kullanılmaz.
+6. **Dil:** sade Türkçe. Düğme yaptığı işi söyler ("Finansa ilet"). Slogan, teknik terim ve emoji yoktur. Hata mesajı ne yapılacağını söyler.
+7. **Bir ekranda tek birincil düğme** olur; yıkıcı işlemler onay penceresi ister.
+8. **Erişilebilirlik:** her alanın etiketi, her ikon düğmenin `aria-label`'ı vardır. Dar ekranda sayfa yatay kaymaz; geniş tablo kendi içinde kayar.
+
+---
+
+## 7. Performans
+
+1. Veritabanı gidiş dönüşü en pahalı iştir. Sayfada bağımsız okumalar `Promise.all` ile paralel yapılır, `requireApprovedProfile()` dahil.
+2. Ortak okumalar `lib/data.ts` içindedir (`getOrders`, `getPeopleNames`, `getFinanceMembers`) ve `cache()` ile istek başına bir kez çalışır.
+3. `proxy.ts` veritabanına gitmez; yalnızca oturumu yeniler. Onay kontrolü `lib/auth.ts` içindedir.
+4. Her sayfanın `loading.tsx` dosyası vardır; tıklama anında iskelet görünür.
+5. Pencereler ve ağır kütüphaneler (`write-excel-file`, `pdf-lib`) yalnızca gerektiğinde `import()` ile yüklenir.
+6. Uzun tablolar sayfalanır.
+7. Üretimde veritabanı ile uygulama aynı sunucuda veya aynı bölgede olmalıdır.
+
+---
+
+## 8. Dizin yapısı
+
+```text
+schema.sql                     Tablolar, RLS, trigger ve RPC'ler (tek kaynak)
+supabase/                      Yerel Supabase ayarı ve deneme verisi (seed.sql)
+scripts/db.mjs                 Yerel veritabanını başlatır ve sıfırlar
+src/proxy.ts                   Oturum yenileme ve giriş yönlendirmesi
+src/lib/
+  roles.ts                     Etiketler, tonlar, rol kuralları
+  orderPermissions.ts          Kullanıcı bu siparişte ne yapabilir
+  data.ts, auth.ts             Ortak sunucu okumaları, oturum
+  supabase/                    İstemciler ve veritabanı tipleri
+src/components/ui/             Temel bileşenler ve sayfa iskeleti (page.tsx)
+src/app/(auth)/                Giriş, bekleme ekranı
+src/app/(dashboard)/
+  inbox/                       Beni bekleyenler
+  orders/, orders/[id]/        Sipariş listesi; ayrıntı, kalemler, belgeler, geçmiş, süreç PDF'i
+  catalog/                     Parça kataloğu
+  budget/                      Bütçe modülü (finans kaptanı)
+  members/                     Üye onayı, rol ve ekip atama, üyelik kapatma
+  stock/, equipment/, sponsors/  Stok, ödünç ekipman, sponsorlar
+  account/                     Parola ve ikinci adım
+src/app/actions/               Server Action'lar
 ```
+
+## 9. Komutlar
+
+| Komut | İş |
+| :--- | :--- |
+| `npm run db:start` | İsteğe bağlı yerel veritabanını başlatır (Docker gerekir) |
+| `npm run db:reset` | Şemayı ve deneme kullanıcılarını baştan kurar |
+| `npm run dev` | Uygulamayı geliştirme kipinde açar |
+| `npm test`, `npm run typecheck` | Testler ve tip denetimi |
+
+`npm run dev` sayfaları ilk açılışta derlediği için yavaştır. Hız ölçümü `npm run build && npm start` ile yapılır.

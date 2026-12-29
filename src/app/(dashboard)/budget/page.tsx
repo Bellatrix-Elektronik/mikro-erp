@@ -1,277 +1,242 @@
-import type { ReactNode } from "react";
+import { notFound } from "next/navigation";
+import { BudgetHeader } from "@/components/budget/BudgetHeader";
+import { getBudgetSettings, getCashEntries, getDebts } from "@/components/budget/data";
+import { excelDay } from "@/components/budget/excel";
+import { MonthlyBars } from "@/components/budget/MonthlyBars";
+import { OverviewActions } from "@/components/budget/OverviewActions";
+import { EmptyState, Notice, Panel, Stat, StatRow } from "@/components/ui/page";
 import { requireApprovedProfile } from "@/lib/auth";
-import { createClient } from "@/lib/supabase/server";
-import { loadRequesterNames } from "@/lib/requesterNames";
-import { BudgetHero } from "@/components/budget/BudgetHero";
-import { BudgetToolbar } from "@/components/budget/BudgetToolbar";
-import { CumulativeChart, MonthlyByTeamChart } from "@/components/budget/BudgetCharts";
-import { percent, summarizeBudget } from "@/lib/budget";
-import { formatDate, formatTRY } from "@/lib/money";
-import { fileSlug, todayStamp, type ExcelValue } from "@/lib/excelExport";
-import { ORDER_STATUS_LABELS, ROLE_LABELS, TEAM_COLORS, TEAM_LABELS } from "@/lib/roles";
-import type { OrderStatus, TeamType } from "@/lib/supabase/database.types";
-
-const STATUS_ORDER: OrderStatus[] = ["pending", "approved", "ordered", "delivered", "rejected"];
-const TEAMS: TeamType[] = ["electronics", "mechanics"];
-const WARN_THRESHOLD = 90;
-
-const pct = (n: number) => `%${n.toLocaleString("tr-TR")}`;
+import {
+  CASH_SOURCE_LABELS,
+  buildLedger,
+  debtRemaining,
+  groupIncome,
+  groupManualSpend,
+  groupOrderSpend,
+  isPurchased,
+  monthlyBuckets,
+  percent,
+  purchaseDay,
+  summarize,
+  type Group,
+} from "@/lib/budget";
+import { getOrders, getPeopleNames } from "@/lib/data";
+import { fileSlug, type ExcelSheetSpec } from "@/lib/excelExport";
+import { formatTRY, todayIso } from "@/lib/money";
+import { DOC_STAGE_LABELS, ORDER_STATUS_LABELS, TEAM_LABELS, canSeeBudget } from "@/lib/roles";
 
 export default async function BudgetPage() {
-  const profile = await requireApprovedProfile();
-  const supabase = await createClient();
-
-  // RLS: Kaptan / Finans tüm siparişleri görür; mühendis yalnızca kendi takımını (salt okunur takım özeti).
-  const [settingsRes, ordersRes, names] = await Promise.all([
-    supabase.from("budget_settings").select("*").eq("id", 1).maybeSingle(),
-    supabase.from("orders").select("*"),
-    loadRequesterNames(supabase),
+  const [profile, settings, entries, debts, orders, names] = await Promise.all([
+    requireApprovedProfile(),
+    getBudgetSettings(),
+    getCashEntries(),
+    getDebts(),
+    getOrders(),
+    getPeopleNames(),
   ]);
+  if (!canSeeBudget(profile.role) || !settings) notFound();
 
-  const loadError = settingsRes.error ?? ordersRes.error;
-  if (loadError || !settingsRes.data || !ordersRes.data) {
-    return (
-      <p role="alert" className="rounded-md border border-red-400/35 bg-red-400/10 px-3 py-2 text-sm text-red-300">
-        Bütçe verileri yüklenemedi{loadError ? `: ${loadError.message}` : "."}
-      </p>
-    );
-  }
-
-  const settings = settingsRes.data;
-  const orders = ordersRes.data;
   const limit = settings.total_limit_cents;
-  const s = summarizeBudget(orders);
-  const teamScoped = profile.role === "engineer";
-  const canEdit = profile.role === "finance" || profile.role === "executive";
-  const teams = teamScoped && profile.team ? [profile.team] : TEAMS;
+  const s = summarize(entries, orders, debts, limit);
+  const today = todayIso();
+  const months = monthlyBuckets(buildLedger(entries, orders, names), today);
+  const income = groupIncome(entries);
+  const manualSpend = groupManualSpend(entries);
+  const orderSpend = groupOrderSpend(orders, names, TEAM_LABELS);
+  const used = percent(s.committed, limit);
+  const purchased = orders.filter(isPurchased);
 
-  const usedPct = percent(s.committed, limit);
-  const pendingPct = percent(s.pending, limit);
-  const projectedOver = s.committed + s.pending > limit;
-  const generatedAt = formatDate(new Date().toISOString());
+  const incompleteOut = s.unpricedPurchased > 0 ? `Eksik: ${s.unpricedPurchased} siparişin tutarı yok` : undefined;
+  const incompleteCommitted = s.unpricedCommitted > 0 ? `Eksik: ${s.unpricedCommitted} siparişte fiyatsız kalem var` : undefined;
+
+  const sheets: ExcelSheetSpec[] = [
+    {
+      name: "Özet",
+      columns: [
+        { header: "Kalem", kind: "text", width: 30 },
+        { header: "Tutar", kind: "money", width: 18 },
+        { header: "Açıklama", kind: "text", width: 48 },
+      ],
+      rows: [
+        ["Sezon", null, settings.season_name],
+        ["Kasa bakiyesi", s.balance, incompleteOut ?? null],
+        ["Toplam gelen", s.totalIn, null],
+        ["Toplam giden", s.totalOut, incompleteOut ?? null],
+        ["Elle girilen giden", s.manualOut, null],
+        ["Sipariş harcamaları", s.orderOut, incompleteOut ?? null],
+        ["Sezon tavanı", limit, null],
+        ["Taahhüt edilen", s.committed, incompleteCommitted ?? null],
+        ["Tavandan kalan", s.remaining, incompleteCommitted ?? null],
+        ["Açık borç", s.openPayable, null],
+        ["Açık alacak", s.openReceivable, null],
+      ],
+    },
+    {
+      name: "Kasa",
+      columns: [
+        { header: "Tarih", kind: "date", width: 12 },
+        { header: "Getiren / harcayan", kind: "text", width: 24 },
+        { header: "Kaynak", kind: "text", width: 14 },
+        { header: "Açıklama", kind: "text", width: 40 },
+        { header: "Gelen", kind: "money", width: 16 },
+        { header: "Giden", kind: "money", width: 16 },
+      ],
+      rows: entries.map((e) => [
+        excelDay(e.occurred_on),
+        e.party,
+        CASH_SOURCE_LABELS[e.source],
+        e.description,
+        e.direction === "in" ? e.amount_cents : null,
+        e.direction === "out" ? e.amount_cents : null,
+      ]),
+      totalRow: true,
+    },
+    {
+      name: "Sipariş harcamaları",
+      columns: [
+        { header: "Satın alma", kind: "date", width: 12 },
+        { header: "Sipariş", kind: "text", width: 36 },
+        { header: "Ekip", kind: "text", width: 12 },
+        { header: "Talep eden", kind: "text", width: 22 },
+        { header: "Durum", kind: "text", width: 14 },
+        { header: "Belge", kind: "text", width: 18 },
+        { header: "Tutar", kind: "money", width: 16 },
+      ],
+      rows: purchased.map((o) => [
+        excelDay(purchaseDay(o)),
+        o.item_name,
+        TEAM_LABELS[o.team],
+        names[o.requested_by] ?? "—",
+        ORDER_STATUS_LABELS[o.status],
+        DOC_STAGE_LABELS[o.doc_stage],
+        o.total_price_cents,
+      ]),
+      totalRow: true,
+    },
+    {
+      name: "Borç ve alacak",
+      columns: [
+        { header: "Tür", kind: "text", width: 16 },
+        { header: "Kişi veya kurum", kind: "text", width: 28 },
+        { header: "Açıklama", kind: "text", width: 36 },
+        { header: "Son tarih", kind: "date", width: 12 },
+        { header: "Tutar", kind: "money", width: 16 },
+        { header: "Ödenen", kind: "money", width: 16 },
+        { header: "Kalan", kind: "money", width: 16 },
+      ],
+      rows: debts.map((d) => [
+        d.direction === "payable" ? "Borç" : "Alacak",
+        d.party,
+        d.description,
+        d.due_on && excelDay(d.due_on),
+        d.amount_cents,
+        d.paid_cents,
+        debtRemaining(d),
+      ]),
+    },
+  ];
 
   return (
-    <section className="space-y-6 print:space-y-4">
-      <div className="flex items-start justify-between gap-4">
-        <div>
-          <h1>Bütçe ve Raporlama</h1>
-          <p className="text-sm text-muted-foreground">
-            {settings.season_name}
-            {teamScoped && profile.team ? `, ${TEAM_LABELS[profile.team]} takım özeti` : ""}
-          </p>
-          <p className="hidden text-xs text-muted-foreground print:block">
-            Rapor tarihi: {generatedAt} · Hazırlayan: {profile.full_name || profile.email} ({ROLE_LABELS[profile.role]})
-          </p>
-        </div>
-        <BudgetToolbar
-          canEdit={canEdit}
-          seasonName={settings.season_name}
-          limitCents={limit}
-          exportFileName={`butce-${fileSlug(settings.season_name)}-${todayStamp()}`}
-          exportSheets={[
-            {
-              name: "Özet",
-              columns: [
-                { header: "Kalem", kind: "text", width: 28 },
-                { header: "Tutar", kind: "money", width: 18 },
-                { header: "Açıklama", kind: "text", width: 40 },
-              ],
-              rows: [
-                ["Sezon", null, settings.season_name],
-                ...(teamScoped
-                  ? []
-                  : [
-                      ["Sezon limiti", limit, null],
-                      ["Kalan (harcanabilir)", limit - s.committed, `Limitin ${pct(Math.max(0, 100 - usedPct))}'i`],
-                    ] satisfies ExcelValue[][]),
-                ["Onaylanan", s.committed, `Limitin ${pct(usedPct)}'i`],
-                ["Onay bekleyen", s.pending, `${s.byStatus.pending.count} talep`],
-                ...teams.map((t): ExcelValue[] => [
-                  `${TEAM_LABELS[t]} (onaylanan)`,
-                  s.byTeam[t].committed,
-                  `${s.byTeam[t].count} sipariş, bekleyen ${formatTRY(s.byTeam[t].pending)}`,
-                ]),
-                ["Rapor tarihi", null, generatedAt],
-                ["Hazırlayan", null, `${profile.full_name || profile.email} (${ROLE_LABELS[profile.role]})`],
-              ],
-            },
-            {
-              name: "Harcama dökümü",
-              columns: [
-                { header: "Onay Tarihi", kind: "date", width: 12 },
-                { header: "Ürün", kind: "text", width: 36 },
-                { header: "Departman", kind: "text", width: 12 },
-                { header: "Talep Eden", kind: "text", width: 22 },
-                { header: "Onaylayan", kind: "text", width: 22 },
-                { header: "Durum", kind: "text", width: 14 },
-                { header: "Adet", kind: "int", width: 8 },
-                { header: "Tutar", kind: "money", width: 16 },
-              ],
-              rows: s.committedOrders.map((o) => [
-                o.finance_approved_at ?? o.created_at,
-                o.item_name,
-                TEAM_LABELS[o.team],
-                names[o.requested_by] ?? "—",
-                o.approved_by ? (names[o.approved_by] ?? "—") : null,
-                ORDER_STATUS_LABELS[o.status],
-                o.quantity,
-                o.total_price_cents,
-              ]),
-              totalRow: true,
-            },
-          ]}
-        />
-      </div>
-
-      <BudgetHero
-        limit={limit}
-        committed={s.committed}
-        pending={s.pending}
-        pendingCount={s.byStatus.pending.count}
-        orderCount={orders.length}
-        usedPct={usedPct}
-        pendingPct={pendingPct}
-        teamLabel={teamScoped && profile.team ? TEAM_LABELS[profile.team] : null}
-        warning={
-          teamScoped
-            ? null
-            : projectedOver
-              ? "Bekleyen taleplerin tamamı onaylanırsa sezon limiti aşılır. Limiti aşan onaylar sistem tarafından reddedilir."
-              : usedPct >= WARN_THRESHOLD
-                ? `Sezon limitinin ${pct(usedPct)}'i kullanıldı.`
-                : null
+    <>
+      <BudgetHeader
+        active="/budget"
+        description={settings.season_name}
+        actions={
+          <OverviewActions
+            seasonName={settings.season_name}
+            limitCents={limit}
+            fileName={`butce-${fileSlug(settings.season_name)}-${today}`}
+            sheets={sheets}
+          />
         }
       />
 
-      <div className="grid gap-6 lg:grid-cols-2 print:grid-cols-2">
-        <Panel title={teamScoped ? "Aylık harcama (onay tarihine göre)" : "Aylık harcama, departmanlara göre (onay tarihine göre)"}>
-          {s.months.length === 0 ? (
-            <p className="text-sm text-muted-foreground">Henüz onaylanmış harcama yok.</p>
-          ) : (
-            <MonthlyByTeamChart months={s.months} teams={teams} />
+      <StatRow>
+        <Stat label="Kasa bakiyesi" value={formatTRY(s.balance)} tone={s.balance < 0 ? "bad" : undefined} hint={incompleteOut} />
+        <Stat label="Toplam gelen" value={formatTRY(s.totalIn)} />
+        <Stat label="Toplam giden" value={formatTRY(s.totalOut)} hint={incompleteOut ?? `Siparişler ${formatTRY(s.orderOut)}`} />
+        <Stat label="Taahhüt edilen" value={formatTRY(s.committed)} hint={incompleteCommitted ?? `Tavanın %${used.toLocaleString("tr-TR")} kadarı`} />
+        <Stat label="Tavandan kalan" value={formatTRY(s.remaining)} tone={s.remaining < 0 ? "bad" : undefined} />
+        <Stat label="Açık borç" value={formatTRY(s.openPayable)} />
+        <Stat label="Açık alacak" value={formatTRY(s.openReceivable)} />
+      </StatRow>
+
+      <div className="space-y-5">
+        <Panel title="Sezon tavanı">
+          <div
+            role="img"
+            aria-label={`${formatTRY(limit)} tavanın ${formatTRY(s.committed)} kadarı taahhüt edildi`}
+            className="h-3 overflow-hidden rounded-sm bg-secondary [print-color-adjust:exact]"
+          >
+            <div
+              className={`h-full [print-color-adjust:exact] ${s.remaining < 0 ? "bg-bad" : "bg-primary"}`}
+              style={{ width: s.committed > 0 ? `max(2px, ${Math.min(used, 100)}%)` : 0 }}
+            />
+          </div>
+          <div className="mt-1.5 flex flex-wrap justify-between gap-x-4 text-xs text-muted-foreground tabular-nums">
+            <span>
+              Taahhüt edilen {formatTRY(s.committed)} (%{used.toLocaleString("tr-TR")})
+            </span>
+            <span>Tavan {formatTRY(limit)}</span>
+          </div>
+          {s.remaining < 0 && (
+            <div className="mt-3">
+              <Notice tone="bad">Taahhüt edilen tutar sezon tavanını {formatTRY(-s.remaining)} aşıyor.</Notice>
+            </div>
           )}
         </Panel>
 
-        <Panel title={teamScoped ? "Takımınızın birikimli harcaması" : "Birikimli harcama ve sezon limiti"}>
-          {s.months.length === 0 ? (
-            <p className="text-sm text-muted-foreground">Henüz onaylanmış harcama yok.</p>
-          ) : (
-            <CumulativeChart months={s.months} limitCents={limit} />
-          )}
-        </Panel>
-      </div>
-
-      <div className="grid gap-6 lg:grid-cols-2 print:grid-cols-2">
-        <Panel title="Departman bazında harcama">
-          <ul className="space-y-3">
-            {teams.map((t) => {
-              const team = s.byTeam[t];
-              const share = percent(team.committed, limit);
-              return (
-                <li key={t}>
-                  <div className="mb-1 flex items-baseline justify-between text-sm">
-                    <span className="inline-flex items-center gap-1.5 font-medium">
-                      <span className="inline-block h-2.5 w-2.5 rounded-sm" style={{ background: TEAM_COLORS[t] }} />
-                      {TEAM_LABELS[t]}
-                    </span>
-                    <span className="tabular-nums text-foreground/85">{formatTRY(team.committed)}</span>
-                  </div>
-                  <div className="h-2 w-full rounded bg-muted">
-                    <div
-                      className="h-full rounded"
-                      style={{ width: `${Math.min(share, 100)}%`, background: TEAM_COLORS[t] }}
-                      title={`${TEAM_LABELS[t]}: ${formatTRY(team.committed)} (limitin ${pct(share)}'i)`}
-                    />
-                  </div>
-                  <div className="mt-1 text-xs text-muted-foreground">
-                    Limitin {pct(share)}'i · {team.count} sipariş · bekleyen {formatTRY(team.pending)}
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
+        <Panel title="Aylık gelen ve giden">
+          {months.length === 0 ? <EmptyState title="Henüz para hareketi yok" /> : <MonthlyBars months={months} />}
         </Panel>
 
-        <Panel title="Durum özeti">
-          <table className="w-full text-sm">
-            <thead className="text-left text-xs font-medium text-muted-foreground">
-              <tr>
-                <th className="py-1.5">Durum</th>
-                <th className="py-1.5 text-right">Adet</th>
-                <th className="py-1.5 text-right">Tutar</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border">
-              {STATUS_ORDER.map((st) => (
-                <tr key={st}>
-                  <td className="py-1.5">{ORDER_STATUS_LABELS[st]}</td>
-                  <td className="py-1.5 text-right tabular-nums">{s.byStatus[st].count}</td>
-                  <td className="py-1.5 text-right tabular-nums">{formatTRY(s.byStatus[st].cents)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </Panel>
-      </div>
-
-      <Panel title="Harcama dökümü">
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead className="border-b border-border text-left text-xs font-medium text-muted-foreground">
-              <tr>
-                <th className="px-2 py-1.5">Onay Tarihi</th>
-                <th className="px-2 py-1.5">Ürün</th>
-                <th className="px-2 py-1.5">Departman</th>
-                <th className="px-2 py-1.5">Talep Eden</th>
-                <th className="px-2 py-1.5">Onaylayan</th>
-                <th className="px-2 py-1.5">Durum</th>
-                <th className="px-2 py-1.5 text-right">Adet</th>
-                <th className="px-2 py-1.5 text-right">Tutar</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border">
-              {s.committedOrders.length === 0 && (
-                <tr>
-                  <td colSpan={8} className="px-2 py-6 text-center text-muted-foreground">
-                    Henüz onaylanmış harcama yok.
-                  </td>
-                </tr>
-              )}
-              {s.committedOrders.map((o) => (
-                <tr key={o.id} className="break-inside-avoid">
-                  <td className="whitespace-nowrap px-2 py-1.5 text-muted-foreground">{formatDate(o.finance_approved_at ?? o.created_at)}</td>
-                  <td className="px-2 py-1.5">{o.item_name}</td>
-                  <td className="px-2 py-1.5 text-muted-foreground">{TEAM_LABELS[o.team]}</td>
-                  <td className="px-2 py-1.5 text-muted-foreground">{names[o.requested_by] ?? "—"}</td>
-                  <td className="px-2 py-1.5 text-muted-foreground">{o.approved_by ? (names[o.approved_by] ?? "—") : "—"}</td>
-                  <td className="px-2 py-1.5 text-muted-foreground">{ORDER_STATUS_LABELS[o.status]}</td>
-                  <td className="px-2 py-1.5 text-right tabular-nums">{o.quantity}</td>
-                  <td className="whitespace-nowrap px-2 py-1.5 text-right tabular-nums">{formatTRY(o.total_price_cents)}</td>
-                </tr>
-              ))}
-            </tbody>
-            {s.committedOrders.length > 0 && (
-              <tfoot className="border-t border-border font-medium">
-                <tr>
-                  <td colSpan={7} className="px-2 py-1.5 text-right">
-                    Toplam
-                  </td>
-                  <td className="whitespace-nowrap px-2 py-1.5 text-right tabular-nums">{formatTRY(s.committed)}</td>
-                </tr>
-              </tfoot>
+        <div className="grid items-start gap-5 lg:grid-cols-2">
+          <Panel title="Parayı kim getirdi" flush>
+            <Groups groups={income} empty="Henüz gelen para yok" />
+          </Panel>
+          <Panel title="Kim harcadı" flush>
+            {manualSpend.length === 0 && orderSpend.length === 0 ? (
+              <EmptyState title="Henüz harcama yok" />
+            ) : (
+              <>
+                {manualSpend.length > 0 && (
+                  <>
+                    <h3 className="bg-muted px-4 py-1.5 text-xs font-medium">Kasadan elle girilen</h3>
+                    <Groups groups={manualSpend} empty="" />
+                  </>
+                )}
+                {orderSpend.length > 0 && (
+                  <>
+                    <h3 className="bg-muted px-4 py-1.5 text-xs font-medium">Siparişler (ekip ve talep eden)</h3>
+                    <Groups groups={orderSpend} empty="" />
+                  </>
+                )}
+              </>
             )}
-          </table>
+          </Panel>
         </div>
-      </Panel>
-    </section>
+      </div>
+    </>
   );
 }
 
-function Panel({ title, children }: { title: string; children: ReactNode }) {
+function Groups({ groups, empty }: { groups: Group[]; empty: string }) {
+  if (groups.length === 0) return <EmptyState title={empty} />;
   return (
-    <div className="break-inside-avoid rounded-lg border border-border bg-card p-4">
-      <h2 className="mb-3 text-sm font-semibold">{title}</h2>
-      {children}
-    </div>
+    <ul className="divide-y">
+      {groups.map((g) => (
+        <li key={g.key} className="flex items-baseline justify-between gap-3 px-4 py-2">
+          <div className="min-w-0">
+            <div className="truncate">{g.label}</div>
+            <div className="text-xs text-muted-foreground">
+              {g.detail && `${g.detail} · `}
+              {g.count} kayıt
+              {g.unpriced > 0 && `, ${g.unpriced} kayıtta fiyat yok`}
+            </div>
+          </div>
+          <div className="tabular-nums whitespace-nowrap">{g.unpriced === g.count ? "Fiyat yok" : formatTRY(g.cents)}</div>
+        </li>
+      ))}
+    </ul>
   );
 }

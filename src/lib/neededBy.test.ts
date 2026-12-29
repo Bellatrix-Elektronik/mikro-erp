@@ -4,8 +4,8 @@ import { neededByState } from "./neededBy";
 const NOW = Date.parse("2026-12-01T09:00:00Z"); // İstanbul: 2026-12-01
 
 describe("neededByState", () => {
-  it("kapalı durumlarda (teslim, ret) kapalı döner", () => {
-    for (const status of ["delivered", "rejected"] as const) {
+  it("kapalı durumlarda (teslim, ret, iptal) kapalı döner", () => {
+    for (const status of ["delivered", "rejected", "cancelled"] as const) {
       const r = neededByState("2020-01-01", status, NOW);
       expect(r.tone).toBe("closed");
       expect(r.suffix).toBe("");

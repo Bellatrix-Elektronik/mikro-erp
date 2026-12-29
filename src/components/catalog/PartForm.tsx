@@ -32,7 +32,7 @@ export function PartForm({ part, onDone }: PartFormProps) {
         <FormField label="Parça kodu" htmlFor={`${id}-code`}>
           <Input id={`${id}-code`} name="code" required minLength={2} maxLength={64} defaultValue={part?.code} placeholder="ELK-0001" />
         </FormField>
-        <FormField label="Departman" htmlFor={`${id}-dept`}>
+        <FormField label="Ekip" htmlFor={`${id}-dept`}>
           <NativeSelect id={`${id}-dept`} name="department" required defaultValue={part?.department ?? ""} className="w-full">
             <NativeSelectOption value="" disabled>
               Seçiniz
@@ -67,7 +67,7 @@ export function PartForm({ part, onDone }: PartFormProps) {
       </div>
 
       <div className="grid grid-cols-2 gap-3">
-        <FormField label="Tedarikçi (opsiyonel)" htmlFor={`${id}-sup`}>
+        <FormField label="Tedarikçi (isteğe bağlı)" htmlFor={`${id}-sup`}>
           <Input id={`${id}-sup`} name="supplier" maxLength={150} defaultValue={part?.supplier ?? ""} />
         </FormField>
         <FormField label="Stok durumu" htmlFor={`${id}-stock`}>
@@ -75,11 +75,11 @@ export function PartForm({ part, onDone }: PartFormProps) {
         </FormField>
       </div>
 
-      <FormField label="Ürün bağlantısı (opsiyonel)" htmlFor={`${id}-url`}>
+      <FormField label="Ürün bağlantısı (isteğe bağlı, talep için gerekli)" htmlFor={`${id}-url`}>
         <Input id={`${id}-url`} name="item_url" type="url" placeholder="https://" defaultValue={part?.item_url ?? ""} />
       </FormField>
 
-      <FormField label="Açıklama (opsiyonel)" htmlFor={`${id}-desc`}>
+      <FormField label="Açıklama (isteğe bağlı)" htmlFor={`${id}-desc`}>
         <Textarea id={`${id}-desc`} name="description" rows={2} defaultValue={part?.description ?? ""} />
       </FormField>
 
@@ -90,7 +90,7 @@ export function PartForm({ part, onDone }: PartFormProps) {
           Vazgeç
         </Button>
         <Button type="submit" disabled={pending}>
-          {pending ? "Kaydediliyor…" : part ? "Değişiklikleri Kaydet" : "Parçayı Ekle"}
+          {pending ? "Kaydediliyor…" : part ? "Değişiklikleri kaydet" : "Parçayı ekle"}
         </Button>
       </div>
     </form>
