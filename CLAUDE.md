@@ -1,6 +1,6 @@
 # CLAUDE.md: Bellatrix Panel iş mantığı, mimari ve güvenlik kılavuzu
 
-Bu belge projenin bağlayıcı kurallarını tanımlar. Kaynağı "Satın alım ve bütçe sistemi gereksinimleri" belgesidir (Tuna, 24 Aralık 2026). Kod, `schema.sql` ve bu belge çelişirse önce hangisinin doğru olduğu netleştirilir, sonra üçü birlikte güncellenir.
+Bu belge projenin bağlayıcı kurallarını tanımlar. Kaynağı "Satın alım ve bütçe sistemi gereksinimleri" belgesidir (24 Aralık 2026). Kod, `schema.sql` ve bu belge çelişirse önce hangisinin doğru olduğu netleştirilir, sonra üçü birlikte güncellenir.
 
 Proje geliştirme aşamasındadır; hiçbir kural değişmez değildir. Kural değişikliği önce buraya yazılır.
 
@@ -13,7 +13,7 @@ Proje geliştirme aşamasındadır; hiçbir kural değişmez değildir. Kural de
 - **Arayüz ve sunucu:** Next.js App Router, TypeScript, `@supabase/ssr`, Server Actions.
 - **Bileşenler:** Tailwind CSS, `shadcn/ui`, `@tanstack/react-table`, `lucide-react`. Grafikler elle çizilen SVG/CSS'tir; grafik kütüphanesi eklenmez.
 - **Yapay zekâ:** `@google/genai`, yalnızca Server Action içinde.
-- **Arşiv:** C++ katmanı (`src/*.cpp`, `include/`, `CMakeLists.txt`) ve `index.html` prototipi uygulamanın parçası değildir.
+- **Arşiv:** C++ katmanı (`src/*.cpp`, `include/`, `CMakeLists.txt`) uygulamanın parçası değildir.
 
 ---
 
@@ -26,7 +26,7 @@ Her rol yalnızca kendi sorumluluğundaki işleri görür.
 | `engineer` | Üye | zorunlu |
 | `executive` | Kaptan | zorunlu (eski kayıtta boş olabilir) |
 | `finance` | Finans | yok |
-| `finance_captain` | Finans Kaptanı (Dilara) | yok, takımda en fazla bir kişi |
+| `finance_captain` | Finans Kaptanı | yok, takımda en fazla bir kişi |
 
 "Executive" ve "Engineer" kelimeleri arayüzde kullanılmaz; etiketler `lib/roles.ts` içindedir.
 

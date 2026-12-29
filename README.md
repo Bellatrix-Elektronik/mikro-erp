@@ -46,7 +46,7 @@ npm run dev
 | `mekanik.kaptan@bellatrix.test` | Human Powered Kaptanı |
 | `uye@bellatrix.test` | RC Üyesi |
 | `mekanik.uye@bellatrix.test` | Human Powered Üyesi |
-| `dilara@bellatrix.test` | Finans kaptanı |
+| `finans.kaptan@bellatrix.test` | Finans kaptanı |
 | `finans@bellatrix.test` | Finans üyesi |
 | `aday@bellatrix.test` | Onay bekleyen başvuru |
 

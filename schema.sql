@@ -250,7 +250,7 @@ $$;
 REVOKE ALL ON FUNCTION public.is_finance() FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.is_finance() TO authenticated, service_role;
 
--- Finans kaptanı (Dilara)
+-- Finans kaptanı
 CREATE OR REPLACE FUNCTION public.is_finance_captain()
 RETURNS BOOLEAN
 LANGUAGE sql

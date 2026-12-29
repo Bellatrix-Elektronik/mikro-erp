@@ -48,7 +48,7 @@ function sample(): ProcessPdfInput {
       event(900, "invoice_received", { actor_id: "u3" }),
       event(901, "invoice_uploaded", { actor_id: "u3" }),
     ],
-    names: { u1: "Muhammed Abdülkerim Büyükçelikoğulları-Şahintürk", u2: "Çağrı Işıldak", u3: "Dilara Öz" },
+    names: { u1: "Muhammed Abdülkerim Büyükçelikoğulları-Şahintürk", u2: "Çağrı Işıldak", u3: "Deniz Öz" },
     generatedAt: at(1000),
     fonts: { regular: font("IBMPlexSans-Regular.ttf"), semibold: font("IBMPlexSans-SemiBold.ttf") },
   };

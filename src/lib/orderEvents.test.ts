@@ -9,7 +9,7 @@ import {
 } from "./orderEvents";
 import type { OrderEventKind, OrderItem } from "./supabase/database.types";
 
-const names = { u1: "Ayşe Yılmaz", c1: "Can Işık", f1: "Dilara Öz", f2: "Ege Ak" };
+const names = { u1: "Ayşe Yılmaz", c1: "Can Işık", f1: "Deniz Öz", f2: "Ege Ak" };
 const ALL_KINDS: OrderEventKind[] = [
   "created", "updated", "revision_requested", "resubmitted", "approved", "assigned", "ordered", "delivered",
   "rejected", "cancelled", "price_changed", "invoice_received", "invoice_uploaded", "receipt_uploaded", "comment",
@@ -37,9 +37,9 @@ describe("describeEvent", () => {
     }
   });
   it("atanan kişiyi yazar", () => {
-    expect(describeEvent(event("assigned", "f1", "f2"), names)).toBe("Dilara Öz işi Ege Ak adlı kişiye atadı");
+    expect(describeEvent(event("assigned", "f1", "f2"), names)).toBe("Deniz Öz işi Ege Ak adlı kişiye atadı");
     expect(describeEvent(event("assigned", null, "yok"), names)).toBe("İş bir finans üyesine atandı");
-    expect(describeEvent(event("assigned", "f1", null), names)).toBe("Dilara Öz iş atamasını kaldırdı");
+    expect(describeEvent(event("assigned", "f1", null), names)).toBe("Deniz Öz iş atamasını kaldırdı");
   });
 });
 
@@ -66,7 +66,7 @@ describe("buildProgress", () => {
       names,
     );
     expect(states(steps)).toEqual(["done", "done", "skipped", "done", "done", "current", "todo", "done"]);
-    expect(steps[4]!.person).toBe("Dilara Öz");
+    expect(steps[4]!.person).toBe("Deniz Öz");
   });
   it("ret ve iptal kaldığı adımda durur", () => {
     const rejected = buildProgress(
@@ -74,7 +74,7 @@ describe("buildProgress", () => {
       [event("rejected", "f1")],
       names,
     );
-    expect(rejected[2]).toMatchObject({ state: "bad", person: "Dilara Öz", at: "y" });
+    expect(rejected[2]).toMatchObject({ state: "bad", person: "Deniz Öz", at: "y" });
     expect(buildProgress({ ...base, status: "cancelled" }, [], names)[1]!.state).toBe("stopped");
   });
   it("düzeltme kaptan adımında görünür", () => {

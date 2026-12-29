@@ -10,7 +10,7 @@ BEGIN
     ('mekanik.kaptan@bellatrix.test','Mert Kaptan',     'executive',       'mechanics',   NULL),
     ('uye@bellatrix.test',           'Umut Üye',        'engineer',        'electronics', NULL),
     ('mekanik.uye@bellatrix.test',   'Melis Üye',       'engineer',        'mechanics',   NULL),
-    ('dilara@bellatrix.test',        'Dilara',          'finance_captain', NULL,          NULL),
+    ('finans.kaptan@bellatrix.test', 'Derya Kaptan',    'finance_captain', NULL,          NULL),
     ('finans@bellatrix.test',        'Fırat Finans',    'finance',         NULL,          NULL),
     ('aday@bellatrix.test',          'Ada Aday',        NULL,              'mechanics',   'Kaynak ve montaj deneyimim var.')
   ) AS t(email, name, role, team, note)
